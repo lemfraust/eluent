@@ -8,6 +8,8 @@ export type EluentHandler<Name extends string = string, On = any, Context = any,
     parser: EluentParser<Context, Result>;
 };
 
+export type EluentBodyType = 'text' | 'json' | 'unknown';
+
 export type EluentHandlerResult<Handler extends EluentHandler | null> =
     Handler extends EluentHandler<infer Name, infer On, infer _Context, infer Data> ?
     {
@@ -16,6 +18,7 @@ export type EluentHandlerResult<Handler extends EluentHandler | null> =
         status: number | (On extends null ? undefined : never);
         statustext?: string;
         headers: Headers | (On extends null ? undefined : never);
+        type: EluentBodyType;
         raw: unknown;
         body: unknown;
         data: Awaited<Data>;
@@ -25,6 +28,7 @@ export type EluentHandlerResult<Handler extends EluentHandler | null> =
         status: number;
         statustext?: string;
         headers: Headers;
+        type: EluentBodyType;
         raw: unknown;
         body: unknown;
         data: undefined;
@@ -38,12 +42,14 @@ export type EluentResult<Handlers extends readonly EluentHandler[]> =
 export type EluentResponseContext = {
     status: number;
     headers: Headers;
+    type: EluentBodyType;
     body: unknown;
 };
 
 export type EluentExceptionContext = {
     status: number | undefined;
     headers: Headers | undefined;
+    type: EluentBodyType;
     body: unknown;
     error: unknown;
 };
@@ -371,6 +377,7 @@ export class Eluent<Handlers extends readonly EluentResponseHandler[] = [], Catc
         let response;
         let bodyText;
         let responseBody: unknown;
+        let type: EluentBodyType = 'unknown';
 
         try {
             const requestInit: RequestInit = this.makeRequestInit(method, body);
@@ -382,8 +389,13 @@ export class Eluent<Handlers extends readonly EluentResponseHandler[] = [], Catc
             responseBody = bodyText || undefined;
 
 
-            if (bodyText && /(?:\/|\+)json(?:\s*;|$)/i.test(response.headers.get('Content-Type') ?? ''))
+            if (bodyText && /(?:\/|\+)json(?:\s*;|$)/i.test(response.headers.get('Content-Type') ?? '')) {
                 responseBody = JSON.parse(bodyText);
+                type = 'json';
+            }
+            else {
+                type = 'text';
+            }
 
             for (const optimized of this.#settings.handlers) {
                 if (!optimized.is(response.status))
@@ -396,9 +408,10 @@ export class Eluent<Handlers extends readonly EluentResponseHandler[] = [], Catc
                     status: response.status,
                     statustext: response.statusText,
                     handler,
+                    type,
                     raw: bodyText,
                     body: responseBody,
-                    data: await handler.parser({ body: responseBody, headers: response.headers, status: response.status }),
+                    data: await handler.parser({ body: responseBody, headers: response.headers, status: response.status, type }),
                     headers: response.headers,
                 } as EluentResult<[...Handlers, Catcher]>;
             }
@@ -408,6 +421,7 @@ export class Eluent<Handlers extends readonly EluentResponseHandler[] = [], Catc
                 status: response.status,
                 statustext: response.statusText,
                 handler: null,
+                type,
                 raw: bodyText,
                 body: responseBody,
                 headers: response.headers,
@@ -419,15 +433,18 @@ export class Eluent<Handlers extends readonly EluentResponseHandler[] = [], Catc
 
             if (!catcher) throw error;
 
+            const type = 'unknown';
+
             return {
                 name: catcher.name,
                 handler: catcher,
                 headers: response?.headers,
                 status: response?.status,
                 statustext: response?.statusText,
+                type,
                 raw: bodyText,
                 body: responseBody,
-                data: await catcher.parser({ body: responseBody, headers: response?.headers, status: response?.status, error }),
+                data: await catcher.parser({ body: responseBody, headers: response?.headers, status: response?.status, error, type }),
             } as EluentResult<[...Handlers, Catcher]>;
         }
     }
