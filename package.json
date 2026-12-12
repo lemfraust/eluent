@@ -1,0 +1,40 @@
+{
+  "name": "eluent",
+  "version": "0.1.0",
+  "description": "A fluent HTTP client with declarative handlers and discriminated union results",
+  "keywords": [],
+  "author": "lemfraust",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lemfraust/eluent.git"
+  },
+  "type": "commonjs",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "clean": "rm -rf dist",
+    "build": "npm run clean && tsc",
+    "prepack": "npm run build",
+    "start": "node dist/index.js",
+    "watch": "tsx watch src/index.ts",
+    "once": "tsx src/index.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.15",
+    "typescript": "~6.0.2"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true
+  }
+}
