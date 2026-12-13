@@ -1,6 +1,13 @@
-export type EluentStatus = number | string;
+export type EluentStatusWildcard = 'x';
+
+export type EluentStatusClass = '1' | '2' | '3' | '4' | '5' | EluentStatusWildcard;
+
+export type EluentStatusPattern = `${EluentStatusClass}${EluentStatusWildcard}${EluentStatusWildcard}`;
+
+export type EluentStatus = number | EluentStatusPattern | (string & {});
 
 export type EluentParser<Context, Result> = (context: Context) => Result;
+
 
 export type EluentHandler<Name extends string = string, On = any, Context = any, Result = unknown> = {
     name: Name;
