@@ -1,5 +1,5 @@
-export * from './Eluent';
+export * from './EluentClient';
 
-import { Eluent } from './Eluent';
+import { EluentClient } from './EluentClient';
 
-export const eluent = (path: string) => new Eluent(path);
+export const eluent = (path: string) => new EluentClient(path);

@@ -104,7 +104,7 @@ type EluentSettings = {
     'redirect' | 'referrer' | 'referrerPolicy' | 'signal'
 >;
 
-export class Eluent<
+export class EluentClient<
     On extends readonly EluentResponseHandler[] = [],
     Else extends EluentFallbackHandler | null = null,
     Catch extends EluentExceptionHandler = never
@@ -137,7 +137,7 @@ export class Eluent<
         NewFallback extends EluentFallbackHandler | null = Else,
         NewCatcher extends EluentExceptionHandler = Catch
     >(alter: (settings: EluentSettings) => void) {
-        const result = new Eluent<NewHandlers, NewFallback, NewCatcher>('');
+        const result = new EluentClient<NewHandlers, NewFallback, NewCatcher>('');
 
         result.#settings = { ...this.#settings };
 
@@ -146,7 +146,7 @@ export class Eluent<
         return result;
     }
 
-    path(path: string | undefined): Eluent<On, Else, Catch> {
+    path(path: string | undefined): EluentClient<On, Else, Catch> {
         if (path)
             path = path.replace(/^\/+|\/+$/g, '');
 
@@ -156,7 +156,7 @@ export class Eluent<
 
     }
 
-    param(name: string, value: EluentParams[string], append: boolean = false): Eluent<On, Else, Catch> {
+    param(name: string, value: EluentParams[string], append: boolean = false): EluentClient<On, Else, Catch> {
         if (value === null || value === undefined)
             return this;
 
@@ -172,7 +172,7 @@ export class Eluent<
         });
     }
 
-    params(values: EluentParams | ([string, EluentParams[string]][]) | undefined, append: boolean = false): Eluent<On, Else, Catch> {
+    params(values: EluentParams | ([string, EluentParams[string]][]) | undefined, append: boolean = false): EluentClient<On, Else, Catch> {
         return this.#clone(settings => {
             if (values) {
                 const params = new URLSearchParams(settings.params ? [...settings.params.entries()] : undefined);
@@ -196,15 +196,15 @@ export class Eluent<
         });
     };
 
-    cache(value: RequestInit['cache']): Eluent<On, Else, Catch> {
+    cache(value: RequestInit['cache']): EluentClient<On, Else, Catch> {
         return this.#clone(settings => { settings.cache = value; });
     };
 
-    credentials(value: RequestInit['credentials']): Eluent<On, Else, Catch> {
+    credentials(value: RequestInit['credentials']): EluentClient<On, Else, Catch> {
         return this.#clone(settings => { settings.credentials = value; });
     };
 
-    header(name: string, value: EluentHeaders[string], append: boolean = false): Eluent<On, Else, Catch> {
+    header(name: string, value: EluentHeaders[string], append: boolean = false): EluentClient<On, Else, Catch> {
         return this.#clone(settings => {
 
             const headers = new Headers(settings.headers);
@@ -218,7 +218,7 @@ export class Eluent<
         });
     };
 
-    headers(values: EluentHeaders | ([string, EluentHeaders[string]][]) | undefined, append: boolean = false): Eluent<On, Else, Catch> {
+    headers(values: EluentHeaders | ([string, EluentHeaders[string]][]) | undefined, append: boolean = false): EluentClient<On, Else, Catch> {
         return this.#clone(settings => {
 
             if (values) {
@@ -242,48 +242,48 @@ export class Eluent<
         });
     };
 
-    integrity(value: RequestInit['integrity']): Eluent<On, Else, Catch> {
+    integrity(value: RequestInit['integrity']): EluentClient<On, Else, Catch> {
         return this.#clone(settings => settings.integrity = value);
     }
 
-    keepalive(value: RequestInit['keepalive']): Eluent<On, Else, Catch> {
+    keepalive(value: RequestInit['keepalive']): EluentClient<On, Else, Catch> {
         return this.#clone(settings => settings.keepalive = value);
     }
 
-    mode(value: RequestInit['mode']): Eluent<On, Else, Catch> {
+    mode(value: RequestInit['mode']): EluentClient<On, Else, Catch> {
         return this.#clone(settings => settings.mode = value);
     }
 
-    priority(value: RequestInit['priority']): Eluent<On, Else, Catch> {
+    priority(value: RequestInit['priority']): EluentClient<On, Else, Catch> {
         return this.#clone(settings => settings.priority = value);
     }
 
-    redirect(value: RequestInit['redirect']): Eluent<On, Else, Catch> {
+    redirect(value: RequestInit['redirect']): EluentClient<On, Else, Catch> {
         return this.#clone(settings => settings.redirect = value);
     }
 
-    referrer(value: RequestInit['referrer']): Eluent<On, Else, Catch> {
+    referrer(value: RequestInit['referrer']): EluentClient<On, Else, Catch> {
         return this.#clone(settings => settings.referrer = value);
     }
 
-    referrerPolicy(value: RequestInit['referrerPolicy']): Eluent<On, Else, Catch> {
+    referrerPolicy(value: RequestInit['referrerPolicy']): EluentClient<On, Else, Catch> {
         return this.#clone(settings => settings.referrerPolicy = value);
     }
 
-    signal(signal: RequestInit['signal']): Eluent<On, Else, Catch> {
+    signal(signal: RequestInit['signal']): EluentClient<On, Else, Catch> {
         return this.#clone(settings => { settings.signal = signal; });
     };
 
     on<const Name extends string, const Data>(handler: EluentResponseHandler<Name, Data>,
-    ): Eluent<[...On, EluentResponseHandler<Name, Data>], Else, Catch>;
+    ): EluentClient<[...On, EluentResponseHandler<Name, Data>], Else, Catch>;
     on<const Name extends string, const Data>(
         name: Name, on: EluentStatus | readonly EluentStatus[], parser: EluentParser<EluentResponseContext, Data>,
-    ): Eluent<[...On, EluentResponseHandler<Name, Data>], Else, Catch>;
+    ): EluentClient<[...On, EluentResponseHandler<Name, Data>], Else, Catch>;
     on(
         handlerOrName: EluentHandler | string,
         onArg?: EluentStatus | readonly EluentStatus[],
         parserArg?: EluentParser<EluentResponseContext, unknown>
-    ): Eluent<any, any, any> {
+    ): EluentClient<any, any, any> {
         let name, on, parser;
 
         if (typeof handlerOrName === 'string') {
@@ -310,15 +310,15 @@ export class Eluent<
 
     else<const Name extends string, const Data>(
         handler: EluentFallbackHandler<Name, Data>,
-    ): Eluent<On, EluentFallbackHandler<Name, Data>, Catch>;
+    ): EluentClient<On, EluentFallbackHandler<Name, Data>, Catch>;
     else<const Name extends string, const Data>(
         name: Name,
         parser: EluentParser<EluentResponseContext, Data>,
-    ): Eluent<On, EluentFallbackHandler<Name, Data>, Catch>;
+    ): EluentClient<On, EluentFallbackHandler<Name, Data>, Catch>;
     else(
         handlerOrName: EluentFallbackHandler | string,
         parserArg?: EluentParser<EluentResponseContext, unknown>,
-    ): Eluent<On, EluentFallbackHandler, Catch> {
+    ): EluentClient<On, EluentFallbackHandler, Catch> {
         let name, parser;
 
         if (typeof handlerOrName === 'string') {
@@ -341,15 +341,15 @@ export class Eluent<
 
     catch<const Name extends string, const Data>(
         handler: EluentExceptionHandler<Name, Data>,
-    ): Eluent<On, Else, EluentExceptionHandler<Name, Data>>;
+    ): EluentClient<On, Else, EluentExceptionHandler<Name, Data>>;
     catch<const Name extends string, const Data>(
         name: Name,
         parser: EluentParser<EluentExceptionContext, Data>,
-    ): Eluent<On, Else, EluentExceptionHandler<Name, Data>>;
+    ): EluentClient<On, Else, EluentExceptionHandler<Name, Data>>;
     catch(
         handlerOrName: EluentExceptionHandler | string,
         parserArg?: EluentParser<EluentExceptionContext, unknown>,
-    ): Eluent<On, Else, EluentExceptionHandler> {
+    ): EluentClient<On, Else, EluentExceptionHandler> {
         let name, parser;
 
         if (typeof handlerOrName === 'string') {
