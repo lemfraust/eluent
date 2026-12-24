@@ -148,6 +148,7 @@ export class EluentUrl {
         }
 
         let kind: string;
+        let slash: boolean;
 
         // string -> URL
         if (typeof source === 'string') {
@@ -173,6 +174,8 @@ export class EluentUrl {
             const path = result.path ?? '';
             const query = result.query ?? '';
 
+            slash = path.endsWith('/');
+
             validatePath(path);
 
             source = new URL(`${root}${path}${query}`);
@@ -180,6 +183,8 @@ export class EluentUrl {
         // Validate an incoming URL
         else {
             kind = source.protocol.slice(0, -1);
+
+            slash = source.pathname.endsWith('/');
 
             if (!validKinds.has(kind))
                 throw new TypeError(`Unsupported URL kind '${kind}'`);
@@ -202,8 +207,10 @@ export class EluentUrl {
                     : undefined;
             }
 
-            if (include.path)
+            if (include.path) {
                 state.segments = parseSegments(source.pathname, 'encoded');
+                state.slash = slash;
+            }
 
             if (include.query)
                 state.params = extractParams(source);
@@ -243,6 +250,8 @@ export class EluentUrl {
             state.segments = action === 'append'
                 ? Object.freeze([...state.segments, ...segments])
                 : segments;
+
+            state.slash = false;
         });
     }
 
@@ -292,11 +301,10 @@ export class EluentUrl {
                 }
             }
 
-            if (action === 'append' && !changed && (this.#state.params !== undefined || entries.length > 0))
+            if (action === 'append' && !changed && this.#state.params !== undefined)
                 return this;
 
             return this.#clone(state => state.params = params);
-
         }
 
         if (action === 'append') {
