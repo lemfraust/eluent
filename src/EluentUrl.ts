@@ -1,4 +1,4 @@
-import { EluentAction } from "./EluentTypes";
+import type { EluentAction } from "./EluentTypes";
 
 // Kinds
 const EluentUrlKinds = ['', '.', 'http', 'https'] as const;

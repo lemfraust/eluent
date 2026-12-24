@@ -1,7 +1,7 @@
-import { EluentRequestBody, EluentResponseBody } from "./EluentBody";
-import { EluentHeaders } from "./EluentHeaders";
-import { EluentAction } from "./EluentTypes";
-import { EluentUrl,  EluentUrlPart, EluentUrlQuery, EluentUrlQueryValue } from "./EluentUrl";
+import type { EluentRequestBody, EluentResponseBody } from "./EluentBody";
+import type { EluentHeaders } from "./EluentHeaders";
+import type { EluentAction } from "./EluentTypes";
+import { EluentUrl, type EluentUrlPart, type EluentUrlQuery, type EluentUrlQueryValue } from "./EluentUrl";
 
 
 export type EluentStatusWildcard = 'x';
