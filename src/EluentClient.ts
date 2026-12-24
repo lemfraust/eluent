@@ -1,23 +1,7 @@
-import { EluentUrl, EluentAction, EluentUrlPart, EluentUrlQuery, EluentUrlQueryValue } from "./EluentUrl";
-
-export type EluentHeaderMap = Record<string, string>;
-
-export type EluentHeaderList = [key: string, value: string][];
-
-export type EluentHeaders = EluentHeaderMap | EluentHeaderList;
-
-
-export type EluentSerializable =
-    | null
-    | boolean
-    | number
-    | string
-    | readonly EluentSerializable[]
-    | { readonly [key: string]: EluentSerializable; };
-
-export type EluentRequestBody = BodyInit | EluentSerializable;
-
-export type EluentResponseBody = Body;
+import { EluentRequestBody, EluentResponseBody } from "./EluentBody";
+import { EluentHeaders } from "./EluentHeaders";
+import { EluentAction } from "./EluentTypes";
+import { EluentUrl,  EluentUrlPart, EluentUrlQuery, EluentUrlQueryValue } from "./EluentUrl";
 
 
 export type EluentStatusWildcard = 'x';

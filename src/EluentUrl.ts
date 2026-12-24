@@ -1,4 +1,4 @@
-export type EluentAction = 'append' | 'replace';
+import { EluentAction } from "./EluentTypes";
 
 // Kinds
 const EluentUrlKinds = ['', '.', 'http', 'https'] as const;
