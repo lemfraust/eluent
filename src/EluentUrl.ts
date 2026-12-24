@@ -229,17 +229,12 @@ export class EluentUrl {
     withSegments(from: URL | EluentUrl | readonly string[], action: EluentAction, input: EluentUrlInput): EluentUrl {
         let segments: readonly string[];
 
-        if (from instanceof URL) {
-            ensureUrlKind(from);
-
+        if (from instanceof URL)
             segments = parseSegments(extractSegments(from.pathname), 'encoded');
-        }
-        else if (from instanceof EluentUrl) {
+        else if (from instanceof EluentUrl)
             segments = from.#state.segments;
-        }
-        else {
+        else
             segments = parseSegments(from, input);
-        }
 
         if (action === 'append' && !segments.length)
             return this;
@@ -268,20 +263,14 @@ export class EluentUrl {
     withQuery(from: URL | EluentUrl | EluentUrlQuery, action: EluentAction): EluentUrl {
         let entries: EluentUrlQueryList;
 
-        if (from instanceof URL) {
-            ensureUrlKind(from);
-
-            entries = [...(extractParams(from) ?? [])];
-        }
-        else if (from instanceof URLSearchParams) {
+        if (from instanceof URL)
+            entries = [...from.searchParams.entries()];
+        else if (from instanceof URLSearchParams)
             entries = [...from.entries()];
-        }
-        else if (from instanceof EluentUrl) {
+        else if (from instanceof EluentUrl)
             entries = from.#state.params ? [...from.#state.params.entries()] : [];
-        }
-        else {
+        else
             entries = Array.isArray(from) ? from : Object.entries(from);
-        }
 
         const params = new URLSearchParams(this.#state.params);
 
@@ -350,19 +339,24 @@ const extractSegments = (path: string | readonly string[]) =>
     (typeof path === 'string' ? path.split('/') : path.flatMap(segment => segment.split('/')));
 
 const parseSegments = (segments: readonly string[], input: EluentUrlInput): readonly string[] => {
-    segments = segments.filter(Boolean).map(segment => {
+    segments = segments.map(segment => {
         if (input === 'encoded')
             segment = decodeURIComponent(segment);
 
-        if (segment === '.' || segment === '..')
-            throw new TypeError('Path navigation is not supported');
+        segment = segment.trim();
+
+        if (segment) {
+            if (segment === '.' || segment === '..')
+                throw new TypeError('Path navigation is not supported');
+
+            if (!segment.isWellFormed())
+                throw new TypeError('Invalid segment Unicode');
+        }
 
         return segment;
-    });
+    }).filter(Boolean);
 
-    return segments.length
-        ? Object.freeze(segments)
-        : emptyState.segments;
+    return segments.length ? Object.freeze(segments) : emptyState.segments;
 };
 
 const extractParams = (url: URL): URLSearchParams | undefined =>
