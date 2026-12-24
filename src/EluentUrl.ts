@@ -208,7 +208,7 @@ export class EluentUrl {
                 }
 
                 if (include.path) {
-                    state.segments = parseSegments(urlfixed.pathname, 'encoded');
+                    state.segments = parseSegments(extractSegments(urlfixed.pathname), 'encoded');
                     state.slash = slash;
                 }
 
@@ -226,13 +226,13 @@ export class EluentUrl {
         return this.with(from, ['root']);
     }
 
-    withPath(from: URL | EluentUrl | readonly string[], action: EluentAction, input: EluentUrlInput): EluentUrl {
+    withSegments(from: URL | EluentUrl | readonly string[], action: EluentAction, input: EluentUrlInput): EluentUrl {
         let segments: readonly string[];
 
         if (from instanceof URL) {
             ensureUrlKind(from);
 
-            segments = parseSegments(from.pathname, 'encoded');
+            segments = parseSegments(extractSegments(from.pathname), 'encoded');
         }
         else if (from instanceof EluentUrl) {
             segments = from.#state.segments;
@@ -251,6 +251,14 @@ export class EluentUrl {
 
             state.slash = false;
         });
+    }
+
+    withPath(from: URL | EluentUrl | readonly string[], action: EluentAction, input: EluentUrlInput): EluentUrl {
+        return this.withSegments(
+            Array.isArray(from) ? extractSegments(from) : from,
+            action,
+            input
+        );
     }
 
     withSlash(slash: boolean): EluentUrl {
@@ -330,9 +338,6 @@ const ensureUrlKind = (url: URL): EluentUrlKind => {
     return kind as EluentUrlKind;
 };
 
-const extractSegments = (segments: string | readonly string[]) =>
-    (typeof segments === 'string' ? segments.split('/') : segments.flatMap(segment => segment.split('/'))).filter(Boolean);
-
 const ensurePath = (path: string): void => {
     if (/[\\\x00-\x1f\x7f]/.test(path))
         throw new TypeError('Invalid path characters');
@@ -341,9 +346,11 @@ const ensurePath = (path: string): void => {
         throw new TypeError('Path navigation is not supported');
 };
 
-const parseSegments = (path: string | readonly string[], input: EluentUrlInput): readonly string[] => {
+const extractSegments = (path: string | readonly string[]) =>
+    (typeof path === 'string' ? path.split('/') : path.flatMap(segment => segment.split('/')));
 
-    const segments = extractSegments(path).map(segment => {
+const parseSegments = (segments: readonly string[], input: EluentUrlInput): readonly string[] => {
+    segments = segments.filter(Boolean).map(segment => {
         if (input === 'encoded')
             segment = decodeURIComponent(segment);
 

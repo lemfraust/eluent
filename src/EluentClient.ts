@@ -1,7 +1,7 @@
 import type { EluentRequestBody, EluentResponseBody } from "./EluentBody";
 import type { EluentHeaders } from "./EluentHeaders";
 import type { EluentAction } from "./EluentTypes";
-import { EluentUrl, type EluentUrlPart, type EluentUrlQuery, type EluentUrlQueryValue } from "./EluentUrl";
+import { EluentUrl, EluentUrlInput, type EluentUrlPart, type EluentUrlQuery, type EluentUrlQueryValue } from "./EluentUrl";
 
 
 export type EluentStatusWildcard = 'x';
@@ -144,12 +144,12 @@ export class EluentClient<
         return this.#clone(state => state.url = state.url.withRoot(url));
     }
 
-    segments(...values: string[]): EluentClient<On, Else, Catch> {
-        return this.#clone(state => state.url = state.url.withPath(values, 'append', 'text'));
+    segments(values: string | string[], input: EluentUrlInput = 'text'): EluentClient<On, Else, Catch> {
+        return this.#clone(state => state.url = state.url.withSegments(Array.isArray(values) ? values : [values], 'append', input));
     }
 
-    path(...values: string[]): EluentClient<On, Else, Catch> {
-        return this.#clone(state => state.url = state.url.withPath(values, 'append', 'encoded'));
+    path(values: string | string[], input: EluentUrlInput = 'text'): EluentClient<On, Else, Catch> {
+        return this.#clone(state => state.url = state.url.withPath(Array.isArray(values) ? values : [values], 'append', input));
     };
 
     slash(value: boolean = true) {
