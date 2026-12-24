@@ -1,3 +1,5 @@
+import { EluentUrl, EluentUrlAction, EluentUrlPart, EluentUrlQuery, EluentUrlQueryValue } from "./EluentUrl";
+
 export type EluentStatusWildcard = 'x';
 
 export type EluentStatusClass = '1' | '2' | '3' | '4' | '5' | EluentStatusWildcard;
@@ -93,13 +95,11 @@ const optimizeHandler = (handler: EluentResponseHandler<string>): EluentOptimize
 };
 
 type EluentSettings = {
-    base: string;
-    path?: string;
-    fetcher?: EluentFetcher;
+    url: EluentUrl;
     handlers: EluentOptimizedHandler[];
+    fetcher?: EluentFetcher;
     fallback?: EluentFallbackHandler;
     catcher?: EluentExceptionHandler;
-    params?: URLSearchParams;
 
 } & Pick<RequestInit,
     'cache' | 'credentials' | 'headers' |
@@ -107,40 +107,24 @@ type EluentSettings = {
     'redirect' | 'referrer' | 'referrerPolicy' | 'signal'
 >;
 
+const emptySettings: EluentSettings = Object.freeze({ url: EluentUrl.empty, handlers: Object.freeze([]) as any as EluentOptimizedHandler[] });
+
 export class EluentClient<
     On extends readonly EluentResponseHandler[] = [],
     Else extends EluentFallbackHandler | null = null,
     Catch extends EluentExceptionHandler = never
 > {
-    #settings: EluentSettings;
+    #settings: EluentSettings = emptySettings;
 
-    constructor(base: string) {
-        if (base.endsWith('/'))
-            base = base.replace(/\/+$/, '');
-
-        this.#settings = { base, handlers: [] };
-    }
-
-    get urlBase() { return this.#settings.base; }
-
-    get urlPath() { return this.#settings.path ?? ''; }
-
-    get urlFull() { return this.urlPath ? `${this.urlBase}/${this.urlPath}` : this.urlBase; }
-
-    get urlParams() { return this.#settings.params?.toString(); }
-
-    get urlComplete() {
-        return this.urlParams
-            ? `${this.urlFull}?${this.urlParams}`
-            : this.urlFull;
-    }
+    static #empty = new EluentClient<any, any, any>();
+    static get empty(): EluentClient { return this.#empty as unknown as EluentClient; }
 
     #clone<
         NewHandlers extends readonly EluentResponseHandler[] = On,
         NewFallback extends EluentFallbackHandler | null = Else,
         NewCatcher extends EluentExceptionHandler = Catch
     >(alter: (settings: EluentSettings) => void) {
-        const result = new EluentClient<NewHandlers, NewFallback, NewCatcher>('');
+        const result = new EluentClient<NewHandlers, NewFallback, NewCatcher>();
 
         result.#settings = { ...this.#settings };
 
@@ -149,59 +133,42 @@ export class EluentClient<
         return result;
     }
 
-    fetcher(fn?: EluentFetcher) {
-        return this.#clone(settings => settings.fetcher = fn);
-    }    
+    get url() { return this.#settings.url; }
 
-    path(path: string | undefined): EluentClient<On, Else, Catch> {
-        if (path)
-            path = path.replace(/^\/+|\/+$/g, '');
 
-        return this.#clone(settings => {
-            settings.path = path ? [settings.path, path].filter(Boolean).join('/') : undefined;
-        });
-
+    // URL SETTERS
+    to(url: string | URL | EluentUrl, parts?: readonly EluentUrlPart[]): EluentClient<On, Else, Catch> {
+        return this.#clone(settings => settings.url = settings.url.with(url, parts));
     }
 
-    param(name: string, value: EluentParams[string], append: boolean = false): EluentClient<On, Else, Catch> {
-        if (value === null || value === undefined)
-            return this;
-
-        return this.#clone(settings => {
-            const params = new URLSearchParams(settings.params);
-
-            if (append)
-                params.append(name, String(value));
-            else
-                params.set(name, String(value));
-
-            settings.params = params;
-        });
+    root(url: string | URL | EluentUrl): EluentClient<On, Else, Catch> {
+        return this.#clone(settings => settings.url = settings.url.withRoot(url));
     }
 
-    params(values: EluentParams | ([string, EluentParams[string]][]) | undefined, append: boolean = false): EluentClient<On, Else, Catch> {
-        return this.#clone(settings => {
-            if (values) {
-                const params = new URLSearchParams(settings.params ? [...settings.params.entries()] : undefined);
+    segments(...values: string[]): EluentClient<On, Else, Catch> {
+        return this.#clone(settings => settings.url = settings.url.withPath(values, 'append', 'text'));
+    }
 
-                if (!Array.isArray(values))
-                    values = Object.entries(values);
-
-                for (const [name, value] of values) {
-                    if (value !== null && value !== undefined)
-                        if (append)
-                            params.append(name, String(value));
-                        else
-                            params.set(name, String(value));
-                }
-
-                settings.params = params;
-            }
-            else
-                settings.params = undefined;
-
-        });
+    path(...values: string[]): EluentClient<On, Else, Catch> {
+        return this.#clone(settings => settings.url = settings.url.withPath(values, 'append', 'encoded'));
     };
+
+    slash(value: boolean = true) {
+        return this.#clone(settings => settings.url = settings.url.withSlash(value));
+    }
+
+    param(key: string, value: EluentUrlQueryValue, action: EluentUrlAction = 'replace') {
+        return this.#clone(settings => settings.url = settings.url.withQuery({ [key]: value }, action));
+    }
+
+    params(values: EluentUrlQuery, action: EluentUrlAction = 'replace'): EluentClient<On, Else, Catch> {
+        return this.#clone(settings => settings.url = settings.url.withQuery(values, action));
+    };
+
+
+    fetcher(value: EluentFetcher) {
+        return this.#clone(settings => settings.fetcher = value);
+    }
 
     cache(value: RequestInit['cache']): EluentClient<On, Else, Catch> {
         return this.#clone(settings => { settings.cache = value; });
@@ -251,31 +218,31 @@ export class EluentClient<
 
     integrity(value: RequestInit['integrity']): EluentClient<On, Else, Catch> {
         return this.#clone(settings => settings.integrity = value);
-    }
+    };
 
     keepalive(value: RequestInit['keepalive']): EluentClient<On, Else, Catch> {
         return this.#clone(settings => settings.keepalive = value);
-    }
+    };
 
     mode(value: RequestInit['mode']): EluentClient<On, Else, Catch> {
         return this.#clone(settings => settings.mode = value);
-    }
+    };
 
     priority(value: RequestInit['priority']): EluentClient<On, Else, Catch> {
         return this.#clone(settings => settings.priority = value);
-    }
+    };
 
     redirect(value: RequestInit['redirect']): EluentClient<On, Else, Catch> {
         return this.#clone(settings => settings.redirect = value);
-    }
+    };
 
     referrer(value: RequestInit['referrer']): EluentClient<On, Else, Catch> {
         return this.#clone(settings => settings.referrer = value);
-    }
+    };
 
     referrerPolicy(value: RequestInit['referrerPolicy']): EluentClient<On, Else, Catch> {
         return this.#clone(settings => settings.referrerPolicy = value);
-    }
+    };
 
     signal(signal: RequestInit['signal']): EluentClient<On, Else, Catch> {
         return this.#clone(settings => { settings.signal = signal; });
@@ -427,7 +394,7 @@ export class EluentClient<
         try {
             const requestInit: RequestInit = this.makeRequestInit(method, body);
 
-            response = await (this.#settings.fetcher ?? fetch)(this.urlComplete, requestInit);
+            response = await (this.#settings.fetcher ?? fetch)(this.url.href, requestInit);
 
             // TODO: Expand into regular body - maybe make body as a class
             bodyText = await response.text();

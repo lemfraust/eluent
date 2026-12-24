@@ -156,7 +156,7 @@ export class EluentUrl {
 
             // string -> URL
             if (typeof url === 'string') {
-                const result: EluentUrlRegexGroup | undefined = url.match(EluentUrlRegex)?.groups;
+                const result: EluentUrlRegexGroup | undefined = url.trim().match(EluentUrlRegex)?.groups;
 
                 if (!result)
                     throw new TypeError('Invalid URL');
