@@ -114,7 +114,7 @@ export class EluentUrl {
         return url;
     }
 
-    set(source: string | URL | EluentUrl, parts?: readonly EluentUrlPart[]): EluentUrl {
+    with(source: string | URL | EluentUrl, parts?: readonly EluentUrlPart[]): EluentUrl {
         if (parts?.length === 0 || source === this)
             return this;
 
@@ -210,15 +210,15 @@ export class EluentUrl {
         });
     }
 
-    reset(parts?: readonly EluentUrlPart[]): EluentUrl {
-        return this.set(EluentUrl.empty, parts);
+    without(parts?: readonly EluentUrlPart[]): EluentUrl {
+        return this.with(EluentUrl.empty, parts);
     }
 
-    setRoot(from: string | URL | EluentUrl): EluentUrl {
-        return this.set(from, ['root']);
+    withRoot(from: string | URL | EluentUrl): EluentUrl {
+        return this.with(from, ['root']);
     }
 
-    setPath(from: URL | EluentUrl | readonly string[], action: EluentUrlAction, input: EluentUrlInput,): EluentUrl {
+    withPath(from: URL | EluentUrl | readonly string[], action: EluentUrlAction, input: EluentUrlInput,): EluentUrl {
         let segments: readonly string[];
 
         if (from instanceof EluentUrl) {
@@ -246,11 +246,11 @@ export class EluentUrl {
         });
     }
 
-    setSlash(slash: boolean): EluentUrl {
+    withSlash(slash: boolean): EluentUrl {
         return this.slash === slash ? this : this.#clone(parts => parts.slash = slash);
     }
 
-    setQuery(from: URL | EluentUrl | EluentUrlQuery, action: EluentUrlAction): EluentUrl {
+    withQuery(from: URL | EluentUrl | EluentUrlQuery, action: EluentUrlAction): EluentUrl {
         let params: URLSearchParams | undefined;
 
         if (from instanceof URL) {
