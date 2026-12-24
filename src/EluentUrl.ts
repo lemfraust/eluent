@@ -1,3 +1,5 @@
+export type EluentAction = 'append' | 'replace';
+
 // Kinds
 const EluentUrlKinds = ['', '.', 'http', 'https'] as const;
 
@@ -25,8 +27,6 @@ type EluentUrlCache = {
 };
 
 export type EluentUrlPart = 'root' | 'path' | 'query';
-
-export type EluentUrlAction = 'append' | 'replace';
 
 export type EluentUrlInput = 'encoded' | 'text';
 
@@ -226,7 +226,7 @@ export class EluentUrl {
         return this.with(from, ['root']);
     }
 
-    withPath(from: URL | EluentUrl | readonly string[], action: EluentUrlAction, input: EluentUrlInput,): EluentUrl {
+    withPath(from: URL | EluentUrl | readonly string[], action: EluentAction, input: EluentUrlInput): EluentUrl {
         let segments: readonly string[];
 
         if (from instanceof URL) {
@@ -257,7 +257,7 @@ export class EluentUrl {
         return this.slash === slash ? this : this.#clone(parts => parts.slash = slash);
     }
 
-    withQuery(from: URL | EluentUrl | EluentUrlQuery, action: EluentUrlAction): EluentUrl {
+    withQuery(from: URL | EluentUrl | EluentUrlQuery, action: EluentAction): EluentUrl {
         let entries: EluentUrlQueryList;
 
         if (from instanceof URL) {
