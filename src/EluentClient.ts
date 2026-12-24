@@ -69,8 +69,6 @@ export type EluentExceptionHandler<Name extends string = string, Result = unknow
 
 export type EluentHeaders = Record<string, string>;
 
-export type EluentParams = Record<string, string | number | boolean | null | undefined>;
-
 
 type EluentOptimizedHandler = { is: (status: number) => boolean, handler: EluentResponseHandler; };
 
@@ -94,7 +92,7 @@ const optimizeHandler = (handler: EluentResponseHandler<string>): EluentOptimize
     };
 };
 
-type EluentSettings = {
+type EluentState = {
     url: EluentUrl;
     handlers: EluentOptimizedHandler[];
     fetcher?: EluentFetcher;
@@ -104,17 +102,18 @@ type EluentSettings = {
 } & Pick<RequestInit,
     'cache' | 'credentials' | 'headers' |
     'integrity' | 'keepalive' | 'mode' | 'priority' |
-    'redirect' | 'referrer' | 'referrerPolicy' | 'signal'
+    'redirect' | 'referrer' | 'referrerPolicy'
 >;
 
-const emptySettings: EluentSettings = Object.freeze({ url: EluentUrl.empty, handlers: Object.freeze([]) as any as EluentOptimizedHandler[] });
+// Class
+const emptyState: EluentState = Object.freeze({ url: EluentUrl.empty, handlers: Object.freeze([]) as any as EluentOptimizedHandler[] });
 
 export class EluentClient<
     On extends readonly EluentResponseHandler[] = [],
     Else extends EluentFallbackHandler | null = null,
     Catch extends EluentExceptionHandler = never
 > {
-    #settings: EluentSettings = emptySettings;
+    #state: EluentState = emptyState;
 
     static #empty = new EluentClient<any, any, any>();
     static get empty(): EluentClient { return this.#empty as unknown as EluentClient; }
@@ -123,80 +122,80 @@ export class EluentClient<
         NewHandlers extends readonly EluentResponseHandler[] = On,
         NewFallback extends EluentFallbackHandler | null = Else,
         NewCatcher extends EluentExceptionHandler = Catch
-    >(alter: (settings: EluentSettings) => void) {
+    >(alter: (state: EluentState) => void) {
         const result = new EluentClient<NewHandlers, NewFallback, NewCatcher>();
 
-        result.#settings = { ...this.#settings };
+        result.#state = { ...this.#state };
 
-        alter(result.#settings);
+        alter(result.#state);
 
         return result;
     }
 
-    get url() { return this.#settings.url; }
+    get url() { return this.#state.url; }
 
 
     // URL SETTERS
     to(url: string | URL | EluentUrl, parts?: readonly EluentUrlPart[]): EluentClient<On, Else, Catch> {
-        return this.#clone(settings => settings.url = settings.url.with(url, parts));
+        return this.#clone(state => state.url = state.url.with(url, parts));
     }
 
     root(url: string | URL | EluentUrl): EluentClient<On, Else, Catch> {
-        return this.#clone(settings => settings.url = settings.url.withRoot(url));
+        return this.#clone(state => state.url = state.url.withRoot(url));
     }
 
     segments(...values: string[]): EluentClient<On, Else, Catch> {
-        return this.#clone(settings => settings.url = settings.url.withPath(values, 'append', 'text'));
+        return this.#clone(state => state.url = state.url.withPath(values, 'append', 'text'));
     }
 
     path(...values: string[]): EluentClient<On, Else, Catch> {
-        return this.#clone(settings => settings.url = settings.url.withPath(values, 'append', 'encoded'));
+        return this.#clone(state => state.url = state.url.withPath(values, 'append', 'encoded'));
     };
 
     slash(value: boolean = true) {
-        return this.#clone(settings => settings.url = settings.url.withSlash(value));
+        return this.#clone(state => state.url = state.url.withSlash(value));
     }
 
     param(key: string, value: EluentUrlQueryValue, action: EluentUrlAction = 'replace') {
-        return this.#clone(settings => settings.url = settings.url.withQuery({ [key]: value }, action));
+        return this.#clone(state => state.url = state.url.withQuery({ [key]: value }, action));
     }
 
     params(values: EluentUrlQuery, action: EluentUrlAction = 'replace'): EluentClient<On, Else, Catch> {
-        return this.#clone(settings => settings.url = settings.url.withQuery(values, action));
+        return this.#clone(state => state.url = state.url.withQuery(values, action));
     };
 
 
     fetcher(value: EluentFetcher) {
-        return this.#clone(settings => settings.fetcher = value);
+        return this.#clone(state => state.fetcher = value);
     }
 
     cache(value: RequestInit['cache']): EluentClient<On, Else, Catch> {
-        return this.#clone(settings => { settings.cache = value; });
+        return this.#clone(state => { state.cache = value; });
     };
 
     credentials(value: RequestInit['credentials']): EluentClient<On, Else, Catch> {
-        return this.#clone(settings => { settings.credentials = value; });
+        return this.#clone(state => { state.credentials = value; });
     };
 
     header(name: string, value: EluentHeaders[string], append: boolean = false): EluentClient<On, Else, Catch> {
-        return this.#clone(settings => {
+        return this.#clone(state => {
 
-            const headers = new Headers(settings.headers);
+            const headers = new Headers(state.headers);
 
             if (append)
                 headers.append(name, value);
             else
                 headers.set(name, value);
 
-            settings.headers = headers;
+            state.headers = headers;
         });
     };
 
     headers(values: EluentHeaders | ([string, EluentHeaders[string]][]) | undefined, append: boolean = false): EluentClient<On, Else, Catch> {
-        return this.#clone(settings => {
+        return this.#clone(state => {
 
             if (values) {
-                const headers = new Headers(settings.headers);
+                const headers = new Headers(state.headers);
 
                 if (!Array.isArray(values))
                     values = Object.entries(values);
@@ -208,44 +207,40 @@ export class EluentClient<
                         headers.set(name, value);
                 }
 
-                settings.headers = headers;
+                state.headers = headers;
             }
             else
-                settings.headers = undefined;
+                state.headers = undefined;
 
         });
     };
 
     integrity(value: RequestInit['integrity']): EluentClient<On, Else, Catch> {
-        return this.#clone(settings => settings.integrity = value);
+        return this.#clone(state => state.integrity = value);
     };
 
     keepalive(value: RequestInit['keepalive']): EluentClient<On, Else, Catch> {
-        return this.#clone(settings => settings.keepalive = value);
+        return this.#clone(state => state.keepalive = value);
     };
 
     mode(value: RequestInit['mode']): EluentClient<On, Else, Catch> {
-        return this.#clone(settings => settings.mode = value);
+        return this.#clone(state => state.mode = value);
     };
 
     priority(value: RequestInit['priority']): EluentClient<On, Else, Catch> {
-        return this.#clone(settings => settings.priority = value);
+        return this.#clone(state => state.priority = value);
     };
 
     redirect(value: RequestInit['redirect']): EluentClient<On, Else, Catch> {
-        return this.#clone(settings => settings.redirect = value);
+        return this.#clone(state => state.redirect = value);
     };
 
     referrer(value: RequestInit['referrer']): EluentClient<On, Else, Catch> {
-        return this.#clone(settings => settings.referrer = value);
+        return this.#clone(state => state.referrer = value);
     };
 
     referrerPolicy(value: RequestInit['referrerPolicy']): EluentClient<On, Else, Catch> {
-        return this.#clone(settings => settings.referrerPolicy = value);
-    };
-
-    signal(signal: RequestInit['signal']): EluentClient<On, Else, Catch> {
-        return this.#clone(settings => { settings.signal = signal; });
+        return this.#clone(state => state.referrerPolicy = value);
     };
 
     on<const Name extends string, const Data>(handler: EluentResponseHandler<Name, Data>,
@@ -277,8 +272,8 @@ export class EluentClient<
             parser
         });
 
-        return this.#clone(settings => {
-            settings.handlers = [...settings.handlers, optimizeHandler(handler),];
+        return this.#clone(state => {
+            state.handlers = [...state.handlers, optimizeHandler(handler),];
         });
     };
 
@@ -310,7 +305,7 @@ export class EluentClient<
             parser
         });
 
-        return this.#clone(settings => settings.fallback = fallback);
+        return this.#clone(state => state.fallback = fallback);
     }
 
     catch<const Name extends string, const Data>(
@@ -341,15 +336,15 @@ export class EluentClient<
             parser
         });
 
-        return this.#clone(settings => settings.catcher = catcher);
+        return this.#clone(state => state.catcher = catcher);
     }
 
-    makeRequestInit(method?: string, body?: unknown): RequestInit {
+    makeRequestInit(method?: string, body?: unknown, signal?: AbortSignal): RequestInit {
         let {
             cache, credentials, headers, integrity,
             keepalive, mode, priority, redirect,
-            referrer, referrerPolicy, signal,
-        } = this.#settings;
+            referrer, referrerPolicy,
+        } = this.#state;
 
         headers = headers ? new Headers(headers) : undefined;
 
@@ -386,17 +381,17 @@ export class EluentClient<
         return requestInit;
     };
 
-    async request(method: string, body?: unknown): Promise<EluentResult<[...On, Catch], Else>> {
+    // TODO: EluentBody - class which will handle the Body
+    async request(method: string, body?: unknown, signal?: AbortSignal): Promise<EluentResult<[...On, Catch], Else>> {
         let response;
         let bodyText;
         let responseBody: unknown;
 
         try {
-            const requestInit: RequestInit = this.makeRequestInit(method, body);
+            const requestInit: RequestInit = this.makeRequestInit(method, body, signal);
 
-            response = await (this.#settings.fetcher ?? fetch)(this.url.href, requestInit);
+            response = await (this.#state.fetcher ?? fetch)(this.url.href, requestInit);
 
-            // TODO: Expand into regular body - maybe make body as a class
             bodyText = await response.text();
 
             responseBody = bodyText || undefined;
@@ -406,7 +401,7 @@ export class EluentClient<
 
             const context = { body: responseBody, headers: response.headers, status: response.status, };
 
-            for (const optimized of this.#settings.handlers) {
+            for (const optimized of this.#state.handlers) {
                 if (!optimized.is(response.status))
                     continue;
 
@@ -424,7 +419,7 @@ export class EluentClient<
                 } as EluentResult<[...On, Catch], Else>;
             }
 
-            const fallback = this.#settings.fallback ?? null;
+            const fallback = this.#state.fallback ?? null;
 
             return {
                 name: fallback?.name ?? null,
@@ -437,7 +432,7 @@ export class EluentClient<
             } as EluentResult<[...On, Catch], Else>;
         }
         catch (error) {
-            const { catcher: catcher } = this.#settings;
+            const { catcher: catcher } = this.#state;
 
             if (!catcher) throw error;
 
@@ -455,10 +450,10 @@ export class EluentClient<
         }
     }
 
-    async get() { return this.request('GET'); }
-    async head() { return this.request('HEAD'); }
-    async post(body?: unknown) { return this.request('POST', body); }
-    async put(body?: unknown) { return this.request('PUT', body); }
-    async patch(body?: unknown) { return this.request('PATCH', body); }
-    async delete(body?: unknown) { return this.request('DELETE', body); }
+    async get(signal?: AbortSignal) { return this.request('GET', undefined, signal); }
+    async head(signal?: AbortSignal) { return this.request('HEAD', undefined, signal); }
+    async post(body?: unknown, signal?: AbortSignal) { return this.request('POST', body, signal); }
+    async put(body?: unknown, signal?: AbortSignal) { return this.request('PUT', body, signal); }
+    async patch(body?: unknown, signal?: AbortSignal) { return this.request('PATCH', body, signal); }
+    async delete(body?: unknown, signal?: AbortSignal) { return this.request('DELETE', body, signal); }
 }
