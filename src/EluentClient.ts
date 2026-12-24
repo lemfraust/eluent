@@ -8,6 +8,8 @@ export type EluentStatus = number | EluentStatusPattern | (string & {});
 
 export type EluentParser<Context, Result> = (context: Context) => Result;
 
+export type EluentFetcher = (input: string, init?: RequestInit,) => Promise<Response>;
+
 
 export type EluentHandler<Name extends string = string, On = any, Context = any, Result = unknown> = {
     name: Name;
@@ -93,6 +95,7 @@ const optimizeHandler = (handler: EluentResponseHandler<string>): EluentOptimize
 type EluentSettings = {
     base: string;
     path?: string;
+    fetcher?: EluentFetcher;
     handlers: EluentOptimizedHandler[];
     fallback?: EluentFallbackHandler;
     catcher?: EluentExceptionHandler;
@@ -145,6 +148,10 @@ export class EluentClient<
 
         return result;
     }
+
+    fetcher(fn?: EluentFetcher) {
+        return this.#clone(settings => settings.fetcher = fn);
+    }    
 
     path(path: string | undefined): EluentClient<On, Else, Catch> {
         if (path)
@@ -420,7 +427,7 @@ export class EluentClient<
         try {
             const requestInit: RequestInit = this.makeRequestInit(method, body);
 
-            response = await fetch(this.urlComplete, requestInit);
+            response = await (this.#settings.fetcher ?? fetch)(this.urlComplete, requestInit);
 
             // TODO: Expand into regular body - maybe make body as a class
             bodyText = await response.text();
