@@ -1,7 +1,7 @@
 import type { EluentRequestBody, EluentResponseBody } from "./EluentBody";
 import type { EluentHeaders } from "./EluentHeaders";
 import type { EluentAction } from "./EluentTypes";
-import { EluentUrl, EluentUrlInput, type EluentUrlPart, type EluentUrlQuery, type EluentUrlQueryValue } from "./EluentUrl";
+import { EluentUrl, EluentUrlInput, EluentUrlPartSelection, type EluentUrlQuery, type EluentUrlQueryValue } from "./EluentUrl";
 
 
 export type EluentStatusWildcard = 'x';
@@ -136,12 +136,20 @@ export class EluentClient<
 
 
     // URL SETTERS
-    to(url: string | URL | EluentUrl, parts?: readonly EluentUrlPart[]): EluentClient<On, Else, Catch> {
-        return this.#clone(state => state.url = state.url.with(url, parts));
+    to(url: URL | EluentUrl, parts?: EluentUrlPartSelection): EluentClient<On, Else, Catch>;
+    to(url: string, parts?: EluentUrlPartSelection, input?: EluentUrlInput): EluentClient<On, Else, Catch>;
+    to(url: string | URL | EluentUrl, parts?: EluentUrlPartSelection, input?: EluentUrlInput): EluentClient<On, Else, Catch> {
+        parts ??= true;
+        input ??= 'encoded';
+        return this.#clone(state => state.url = typeof url === 'string'
+            ? state.url.with(url, parts, input)
+            : state.url.with(url, parts));
     }
 
-    root(url: string | URL | EluentUrl): EluentClient<On, Else, Catch> {
-        return this.#clone(state => state.url = state.url.withRoot(url));
+    root(url: string, input?: EluentUrlInput): EluentClient<On, Else, Catch>;
+    root(url: URL | EluentUrl): EluentClient<On, Else, Catch>;
+    root(url: string | URL | EluentUrl, input?: EluentUrlInput): EluentClient<On, Else, Catch> {
+        return this.#clone(state => state.url = typeof url === 'string' ? state.url.withRoot(url, input ?? 'encoded') : state.url.withRoot(url));
     }
 
     segments(values: string | string[], input: EluentUrlInput = 'text'): EluentClient<On, Else, Catch> {
@@ -156,12 +164,12 @@ export class EluentClient<
         return this.#clone(state => state.url = state.url.withSlash(value));
     }
 
-    param(key: string, value: EluentUrlQueryValue, action: EluentAction = 'replace') {
-        return this.#clone(state => state.url = state.url.withQuery({ [key]: value }, action));
+    param(key: string, value: EluentUrlQueryValue, action: EluentAction = 'replace', input: EluentUrlInput = 'text') {
+        return this.#clone(state => state.url = state.url.withQuery({ [key]: value }, action, input));
     }
 
-    params(values: EluentUrlQuery, action: EluentAction = 'replace'): EluentClient<On, Else, Catch> {
-        return this.#clone(state => state.url = state.url.withQuery(values, action));
+    params(values: EluentUrlQuery, action: EluentAction = 'replace', input: EluentUrlInput = 'text'): EluentClient<On, Else, Catch> {
+        return this.#clone(state => state.url = state.url.withQuery(values, action, input));
     };
 
 
