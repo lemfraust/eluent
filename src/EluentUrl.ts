@@ -28,6 +28,9 @@ type EluentUrlCache = {
 
 export type EluentUrlPart = 'root' | 'path' | 'query';
 
+export type EluentUrlPartSelection = readonly EluentUrlPart[] | boolean;
+
+
 export type EluentUrlInput = 'encoded' | 'text';
 
 
@@ -38,9 +41,9 @@ export type EluentUrlQueryValue = EluentUrlParam | readonly EluentUrlParam[];
 
 export type EluentUrlQueryRecord = Record<string, EluentUrlQueryValue>;
 
-export type EluentUrlQueryList = readonly (readonly [string, EluentUrlQueryValue])[];
+export type EluentUrlQueryIterable = Iterable<readonly [string, EluentUrlQueryValue]>;
 
-export type EluentUrlQuery = EluentUrlQueryList | EluentUrlQueryRecord | URLSearchParams;
+export type EluentUrlQuery = EluentUrlQueryIterable | EluentUrlQueryRecord;
 
 
 // Class
@@ -114,14 +117,33 @@ export class EluentUrl {
         return url;
     }
 
-    with(url: string | URL | EluentUrl, parts?: readonly EluentUrlPart[]): EluentUrl {
-        if (parts?.length === 0 || url === this)
+
+    with(url: URL | EluentUrl, parts: EluentUrlPartSelection): EluentUrl;
+    with(url: string, parts: EluentUrlPartSelection, input: EluentUrlInput): EluentUrl;
+    with(url: string | URL | EluentUrl, parts: EluentUrlPartSelection, input?: EluentUrlInput): EluentUrl {
+        return this.#with(url, parts, input);
+    }
+
+    without(parts: EluentUrlPartSelection): EluentUrl {
+        return this.#with(EluentUrl.empty, parts);
+    }
+
+    withRoot(from: URL | EluentUrl): EluentUrl;
+    withRoot(from: string, input: EluentUrlInput): EluentUrl;
+    withRoot(from: string | URL | EluentUrl, input?: EluentUrlInput): EluentUrl {
+        return this.#with(from, ['root'], input);
+    }
+
+    #with(url: string | URL | EluentUrl, parts: EluentUrlPartSelection, input?: EluentUrlInput): EluentUrl {
+        if (url === this || parts === false || (parts !== true && !parts.length))
             return this;
 
         // Set what to include
-        const include: Record<EluentUrlPart, boolean> = { root: !parts, path: !parts, query: !parts };
-
-        if (parts) for (const part of parts) include[part] = true;
+        const include: Record<EluentUrlPart, boolean> = {
+            root: parts === true || parts.includes('root'),
+            path: parts === true || parts.includes('path'),
+            query: parts === true || parts.includes('query'),
+        };
 
         // EluentUrl
         if (url instanceof EluentUrl) {
@@ -146,87 +168,93 @@ export class EluentUrl {
                     newstate.params = state.params;
             });
         }
-        // Normalize into a URL
+
         else {
-            let kind: string;
+            let kind: EluentUrlState['kind'];
+            let host: EluentUrlState['host'] = '';
+            let port: EluentUrlState['port'];
+            let segments: EluentUrlState['segments'];
+            let slash: EluentUrlState['slash'];
+            let params: EluentUrlState['params'];
 
-            let slash: boolean;
-
-            let urlfixed: URL;
-
-            // string -> URL
-            if (typeof url === 'string') {
-                const result: EluentUrlRegexGroup | undefined = url.trim().match(EluentUrlRegex)?.groups;
-
-                if (!result)
-                    throw new TypeError('Invalid URL');
-
-                const captured = (result.scheme ?? result.relative)?.toLowerCase();
-
-                if (captured === undefined || !validKinds.has(captured))
-                    throw new TypeError(`Unsupported URL kind '${captured ?? '//'}'`);
-
-                kind = captured;
-
-                const root = kind.length <= 1
-                    ? 'https://placeholder.invalid'
-                    : `${kind}://${result.host}`;
-
-                const path = result.path ?? '';
-                const query = result.query ?? '';
-
-                slash = path.endsWith('/');
-
-                ensurePath(path);
-
-                urlfixed = new URL(`${root}${path}${query}`);
-            }
-            // Validate an incoming URL
-            else {
-                kind = ensureUrlKind(url);
-
-                slash = url.pathname.endsWith('/');
-
+            // URL
+            if (url instanceof URL) {
                 if (url.username || url.password)
                     throw new TypeError('URL credentials are not supported');
 
                 if (url.hash || url.href.endsWith('#'))
                     throw new TypeError('URL fragments are not supported');
 
-                urlfixed = url;
+                kind = ensureUrlKind(url);
+                host = url.hostname;
+                port = url.port ? Number(url.port) : undefined;
+                segments = parseSegments(extractSegments(url.pathname), 'encoded');
+                slash = url.pathname.endsWith('/');
+                params = url.search || url.href.endsWith('?')
+                    ? new URLSearchParams(url.searchParams)
+                    : undefined;
             }
+            // string 
+            else {
+                const result: EluentUrlRegexGroup | undefined = url.trim().match(EluentUrlRegex)?.groups;
 
-            const relative = kind.length <= 1;
+                if (!result)
+                    throw new TypeError('Invalid URL');
+
+                const prefix = (result.scheme ?? result.relative)?.toLowerCase();
+
+                if (prefix === undefined || !validKinds.has(prefix))
+                    throw new TypeError(`Unsupported URL kind '${prefix ?? '//'}'`);
+
+                kind = prefix as EluentUrlKind;
+
+                if (kind.length > 1) {
+                    const urlfixed = new URL(`${prefix}://${result.host}`);
+
+                    host = urlfixed.hostname;
+                    port = urlfixed.port ? Number(urlfixed.port) : undefined;
+                }
+
+                const path = result.path ?? '';
+                segments = parseSegments(extractSegments(path), input!);
+                slash = path.endsWith('/');
+
+                params = result.query === undefined
+                    ? undefined
+                    : applyQuery(new URLSearchParams(), extractQuery(result.query), 'append', input!);
+            }
 
             return this.#clone(state => {
                 if (include.root) {
-                    state.kind = kind as EluentUrlKind;
-                    state.host = relative ? '' : urlfixed.hostname;
-                    state.port = !relative && urlfixed.port !== ''
-                        ? Number(urlfixed.port)
-                        : undefined;
+                    state.kind = kind;
+                    state.host = host;
+                    state.port = port;
                 }
 
                 if (include.path) {
-                    state.segments = parseSegments(extractSegments(urlfixed.pathname), 'encoded');
+                    state.segments = segments;
                     state.slash = slash;
                 }
 
                 if (include.query)
-                    state.params = extractParams(urlfixed);
+                    state.params = params;
             });
         }
     }
 
-    without(parts?: readonly EluentUrlPart[]): EluentUrl {
-        return this.with(EluentUrl.empty, parts);
+    withPath(from: URL | EluentUrl, action: EluentAction): EluentUrl;
+    withPath(from: readonly string[], action: EluentAction, input: EluentUrlInput): EluentUrl;
+    withPath(from: URL | EluentUrl | readonly string[], action: EluentAction, input?: EluentUrlInput): EluentUrl {
+        return this.#withSegments(Array.isArray(from) ? extractSegments(from) : from, action, input);
     }
 
-    withRoot(from: string | URL | EluentUrl): EluentUrl {
-        return this.with(from, ['root']);
+    withSegments(from: URL | EluentUrl, action: EluentAction): EluentUrl;
+    withSegments(from: readonly string[], action: EluentAction, input: EluentUrlInput): EluentUrl;
+    withSegments(from: URL | EluentUrl | readonly string[], action: EluentAction, input?: EluentUrlInput): EluentUrl {
+        return this.#withSegments(from, action, input);
     }
 
-    withSegments(from: URL | EluentUrl | readonly string[], action: EluentAction, input: EluentUrlInput): EluentUrl {
+    #withSegments(from: URL | EluentUrl | readonly string[], action: EluentAction, input?: EluentUrlInput): EluentUrl {
         let segments: readonly string[];
 
         if (from instanceof URL)
@@ -234,7 +262,7 @@ export class EluentUrl {
         else if (from instanceof EluentUrl)
             segments = from.#state.segments;
         else
-            segments = parseSegments(from, input);
+            segments = parseSegments(from, input!);
 
         if (action === 'append' && !segments.length)
             return this;
@@ -248,58 +276,27 @@ export class EluentUrl {
         });
     }
 
-    withPath(from: URL | EluentUrl | readonly string[], action: EluentAction, input: EluentUrlInput): EluentUrl {
-        return this.withSegments(
-            Array.isArray(from) ? extractSegments(from) : from,
-            action,
-            input
-        );
-    }
-
     withSlash(slash: boolean): EluentUrl {
         return this.slash === slash ? this : this.#clone(parts => parts.slash = slash);
     }
 
-    withQuery(from: URL | EluentUrl | EluentUrlQuery, action: EluentAction): EluentUrl {
-        let entries: EluentUrlQueryList;
+    withQuery(from: URL | EluentUrl | URLSearchParams, action: EluentAction): EluentUrl;
+    withQuery(from: string | EluentUrlQuery, action: EluentAction, input: EluentUrlInput): EluentUrl;
+    withQuery(from: URL | EluentUrl | URLSearchParams | string | EluentUrlQuery, action: EluentAction, input?: EluentUrlInput): EluentUrl {
+        let entries: EluentUrlQueryIterable;
 
         if (from instanceof URL)
-            entries = [...from.searchParams.entries()];
+            entries = from.searchParams.entries();
         else if (from instanceof URLSearchParams)
-            entries = [...from.entries()];
+            entries = from.entries(), input = 'text';
         else if (from instanceof EluentUrl)
-            entries = from.#state.params ? [...from.#state.params.entries()] : [];
+            entries = from.#state.params ? from.#state.params.entries() : [];
+        else if (typeof from === 'string')
+            entries = extractQuery(from);
         else
-            entries = Array.isArray(from) ? from : Object.entries(from);
+            entries = Symbol.iterator in from ? from : Object.entries(from);
 
-        const params = new URLSearchParams(this.#state.params);
-
-        const replacedKeys = new Set<string>();
-
-        for (const [name, value] of entries) {
-            const values = Array.isArray(value) ? value : [value];
-
-            for (const item of values) {
-                // No-op
-                if (item === undefined) {
-                    continue;
-                }
-                // Delete param
-                else if (item === null) {
-                    params.delete(name);
-                    replacedKeys.add(name);
-                }
-                // Replace param (if not encounterd before)
-                else if (action === 'replace' && !replacedKeys.has(name)) {
-                    params.set(name, String(item));
-                    replacedKeys.add(name);
-                }
-                // Append Param
-                else {
-                    params.append(name, String(item));
-                }
-            }
-        }
+        const params = applyQuery(new URLSearchParams(this.#state.params), entries, action, input ?? 'text');
 
         return this.#clone(state => state.params = params);
     }
@@ -308,15 +305,24 @@ export class EluentUrl {
 
 /* Util */
 
-// See regex.ts to modify
 // scheme - ex: http
-// host - ex: www.google.com
+// host - ex: www.google.com:443
 // relative - '' | '.'
 // path - ex: '/a/b'
 // query - ?a=b
-const EluentUrlRegex = /^(?:(?:(?:(?:(?<scheme>[a-zA-Z][a-zA-Z0-9+.-]*):)?\/\/(?<host>[^/?#@\\\s\x00-\x1f\x7f]+))|(?!\/\/)(?<relative>\.?))(?<path>\/[^?#\\]*)?(?<query>\?[^#]*)?)$/i;
+const EluentUrlRegex = /^(?:(?:(?:(?:(?<scheme>[a-zA-Z][a-zA-Z0-9+.-]*):)?\/\/(?<host>[^/?#@\\\s\x00-\x1f\x7f]+))|(?!\/\/)(?<relative>\.?))(?<path>\/[^?#]*)?(?<query>\?[^#]*)?)$/i;
 
 type EluentUrlRegexGroup = { scheme?: string, host?: string; relative?: string, path?: string, query?: string; };
+
+const parseText = (text: string, input: EluentUrlInput): string => {
+    if (input === 'encoded')
+        text = decodeURIComponent(text);
+
+    if (!text.isWellFormed())
+        throw new TypeError('Invalid Unicode');
+
+    return text;
+};
 
 const ensureUrlKind = (url: URL): EluentUrlKind => {
     const kind = url.protocol.slice(0, -1);
@@ -327,31 +333,18 @@ const ensureUrlKind = (url: URL): EluentUrlKind => {
     return kind as EluentUrlKind;
 };
 
-const ensurePath = (path: string): void => {
-    if (/[\\\x00-\x1f\x7f]/.test(path))
-        throw new TypeError('Invalid path characters');
-
-    if (/(?:^|\/)(?:\.|%2e){1,2}(?=\/|$)/i.test(path))
-        throw new TypeError('Path navigation is not supported');
-};
-
 const extractSegments = (path: string | readonly string[]) =>
     (typeof path === 'string' ? path.split('/') : path.flatMap(segment => segment.split('/')));
 
 const parseSegments = (segments: readonly string[], input: EluentUrlInput): readonly string[] => {
     segments = segments.map(segment => {
-        if (input === 'encoded')
-            segment = decodeURIComponent(segment);
+        segment = parseText(segment, input).trim();
 
-        segment = segment.trim();
+        if (segment === '.' || segment === '..')
+            throw new TypeError('Path navigation is not supported');
 
-        if (segment) {
-            if (segment === '.' || segment === '..')
-                throw new TypeError('Path navigation is not supported');
-
-            if (!segment.isWellFormed())
-                throw new TypeError('Invalid segment Unicode');
-        }
+        if (/[\x00-\x1f\x7f]/.test(segment))
+            throw new TypeError('Invalid segment control character');
 
         return segment;
     }).filter(Boolean);
@@ -359,8 +352,55 @@ const parseSegments = (segments: readonly string[], input: EluentUrlInput): read
     return segments.length ? Object.freeze(segments) : emptyState.segments;
 };
 
-const extractParams = (url: URL): URLSearchParams | undefined =>
-    url.search !== '' || url.href.split('#', 1)[0].endsWith('?')
-        ? new URLSearchParams(url.searchParams)
-        : undefined;
+const extractQuery = (query: string): EluentUrlQueryIterable => {
+    query = query.trim();
 
+    if (query.startsWith('?'))
+        query = query.slice(1);
+
+    return query.split('&').values().filter(Boolean).map(entry => {
+        const index = entry.indexOf('=');
+
+        return index === -1
+            ? [entry, '']
+            : [entry.slice(0, index), entry.slice(index + 1)];
+    });
+};
+
+const parseQueryText = (text: string, input: EluentUrlInput): string =>
+    parseText(input === 'encoded' ? text.replace(/\+/g, ' ') : text, input);
+
+const applyQuery = (params: URLSearchParams, entries: EluentUrlQueryIterable, action: EluentAction, input: EluentUrlInput): URLSearchParams => {
+    const replacedKeys = action === 'replace' ? new Set<string>() : undefined;
+
+    for (const [key, value] of entries) {
+        const name = parseQueryText(key, input);
+        const values = Array.isArray(value) ? value : [value];
+
+        for (const item of values) {
+            // No-Op
+            if (item === undefined)
+                continue;
+
+            // Delete Key
+            if (item === null) {
+                params.delete(name);
+                replacedKeys?.add(name);
+            }
+            else {
+                const text = parseQueryText(String(item), input);
+
+                // Replace Key if never seen before 
+                if (replacedKeys && !replacedKeys.has(name)) {
+                    params.set(name, text);
+                    replacedKeys.add(name);
+                }
+                // Append Key
+                else
+                    params.append(name, text);
+            }
+        }
+    }
+
+    return params;
+};
