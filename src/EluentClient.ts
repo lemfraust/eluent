@@ -31,7 +31,7 @@ export type EluentHandlerResult<Handler extends EluentHandler | null> =
         handler: Handler;
         status: number | (On extends false ? undefined : never);
         headers: Headers | (On extends false ? undefined : never);
-        body: EluentResponseBody;
+        body: EluentResponseBody | (On extends false ? undefined : never);
         data: Awaited<Data>;
     } : {
         name: null;
@@ -466,3 +466,5 @@ export class EluentClient<
     async patch(body?: EluentRequestBody, signal?: AbortSignal) { return this.request('PATCH', body, signal); }
     async delete(body?: EluentRequestBody, signal?: AbortSignal) { return this.request('DELETE', body, signal); }
 }
+
+export const eluent = EluentClient.empty;
