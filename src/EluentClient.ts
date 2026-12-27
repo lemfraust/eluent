@@ -13,15 +13,14 @@ export type EluentStatusPattern = `${EluentStatusClass}${EluentStatusWildcard}${
 export type EluentStatus = number | EluentStatusPattern | (string & {});
 
 
-export type EluentParser<Context, Result> = (context: Context) => Result;
+export type EluentResolver<Context, Result> = (context: Context) => Result;
 
 export type EluentFetcher = (input: string, init?: RequestInit) => Promise<Response>;
 
-
-export type EluentHandler<Name extends string = string, On = any, Context = any, Result = unknown> = {
+export type EluentHandler<Name extends string | null = string, On = any, Context = any, Result = unknown> = {
     name: Name;
     on: On;
-    parser: EluentParser<Context, Result>;
+    resolver: EluentResolver<Context, Result>;
 };
 
 export type EluentHandlerResult<Handler extends EluentHandler | null> =
@@ -60,6 +59,15 @@ export type EluentExceptionContext = {
     error: unknown;
 };
 
+export type EluentResponseResolver<Result> = EluentResolver<EluentResponseContext, Result>;
+
+export type EluentExceptionResolver<Result> = EluentResolver<EluentExceptionContext, Result>;
+
+export type EluentThrower = EluentResolver<EluentResponseContext, never | Promise<never>>;
+
+const defaultEluentThrower: EluentThrower = ((context: EluentResponseContext) => { throw new EluentResponseError(context); });
+
+
 export type EluentResponseHandler<Name extends string = string, Result = unknown> =
     EluentHandler<Name, EluentStatus | readonly EluentStatus[], EluentResponseContext, Result>;
 
@@ -69,11 +77,25 @@ export type EluentFallbackHandler<Name extends string = string, Result = unknown
 export type EluentExceptionHandler<Name extends string = string, Result = unknown> =
     EluentHandler<Name, false, EluentExceptionContext, Result>;
 
+export type EluentThrowHandler =
+    EluentHandler<null, EluentStatus | readonly EluentStatus[] | true, EluentResponseContext, never | Promise<never>>;
 
 
-type EluentOptimizedHandler = { is: (status: number) => boolean, handler: EluentResponseHandler; };
+export class EluentResponseError extends Error {
+    #context: EluentResponseContext;
 
-const optimizeHandler = (handler: EluentResponseHandler<string>): EluentOptimizedHandler => {
+    constructor(context: EluentResponseContext, message?: string, options?: ErrorOptions) {
+        super(message ?? `HTTP ${context.status}`, options);
+        this.#context = context;
+        this.name = 'EluentResponseError';
+    }
+
+    get context() { return this.#context; }
+}
+
+type EluentOptimizedHandler = { is: (status: number) => boolean, handler: EluentResponseHandler | EluentThrowHandler; };
+
+const optimizeHandler = (handler: EluentResponseHandler<string> | EluentThrowHandler): EluentOptimizedHandler => {
     const on = Array.isArray(handler.on)
         ? [...handler.on]
         : [handler.on];
@@ -97,7 +119,7 @@ type EluentState = {
     url: EluentUrl;
     fetcher?: EluentFetcher;
     handlers: EluentOptimizedHandler[];
-    fallback?: EluentFallbackHandler;
+    fallback?: EluentFallbackHandler | EluentThrowHandler;
     catcher?: EluentExceptionHandler;
 } & Pick<RequestInit,
     'cache' | 'credentials' | 'headers' |
@@ -210,7 +232,7 @@ export class EluentClient<
                     values = Object.entries(values);
 
                 for (const [name, value] of values) {
-                    if (action === 'replace')
+                    if (action === 'append')
                         headers.append(name, value);
                     else
                         headers.set(name, value);
@@ -258,30 +280,30 @@ export class EluentClient<
     on<const Name extends string, const Data>(
         name: Name,
         on: EluentStatus | readonly EluentStatus[],
-        parser: EluentParser<EluentResponseContext, Data>,
+        resolver: EluentResponseResolver<Data>
     ): EluentClient<[...On, EluentResponseHandler<Name, Data>], Else, Catch>;
     on(
         handlerOrName: EluentHandler | string,
         onArg?: EluentStatus | readonly EluentStatus[],
-        parserArg?: EluentParser<EluentResponseContext, unknown>
+        resolverArg?: EluentResponseResolver<unknown>
     ): EluentClient<any, any, any> {
-        let name, on, parser;
+        let name, on, resolver;
 
         if (typeof handlerOrName === 'string') {
             name = handlerOrName;
             on = onArg!;
-            parser = parserArg!;
+            resolver = resolverArg!;
         }
         else {
             name = handlerOrName.name;
             on = handlerOrName.on;
-            parser = handlerOrName.parser;
+            resolver = handlerOrName.resolver;
         }
 
         const handler: EluentResponseHandler = Object.freeze({
             name,
             on: Array.isArray(on) ? Object.freeze([...on]) : on,
-            parser
+            resolver
         });
 
         return this.#clone(state => {
@@ -294,27 +316,27 @@ export class EluentClient<
     ): EluentClient<On, EluentFallbackHandler<Name, Data>, Catch>;
     else<const Name extends string, const Data>(
         name: Name,
-        parser: EluentParser<EluentResponseContext, Data>,
+        resolver: EluentResponseResolver<Data>,
     ): EluentClient<On, EluentFallbackHandler<Name, Data>, Catch>;
     else(
         handlerOrName: EluentFallbackHandler | string,
-        parserArg?: EluentParser<EluentResponseContext, unknown>,
+        resolverArg?: EluentResponseResolver<unknown>,
     ): EluentClient<On, EluentFallbackHandler, Catch> {
-        let name, parser;
+        let name, resolver;
 
         if (typeof handlerOrName === 'string') {
             name = handlerOrName;
-            parser = parserArg!;
+            resolver = resolverArg!;
         }
         else {
             name = handlerOrName.name;
-            parser = handlerOrName.parser;
+            resolver = handlerOrName.resolver;
         }
 
         const fallback: EluentFallbackHandler = Object.freeze({
             name,
             on: true,
-            parser
+            resolver
         });
 
         return this.#clone(state => state.fallback = fallback);
@@ -325,32 +347,59 @@ export class EluentClient<
     ): EluentClient<On, Else, EluentExceptionHandler<Name, Data>>;
     catch<const Name extends string, const Data>(
         name: Name,
-        parser: EluentParser<EluentExceptionContext, Data>,
+        resolver: EluentExceptionResolver<Data>,
     ): EluentClient<On, Else, EluentExceptionHandler<Name, Data>>;
     catch(
         handlerOrName: EluentExceptionHandler | string,
-        parserArg?: EluentParser<EluentExceptionContext, unknown>,
+        resolverArg?: EluentExceptionResolver<unknown>,
     ): EluentClient<On, Else, EluentExceptionHandler> {
-        let name, parser;
+        let name, resolver;
 
         if (typeof handlerOrName === 'string') {
             name = handlerOrName;
-            parser = parserArg!;
+            resolver = resolverArg!;
         }
         else {
             name = handlerOrName.name;
-            parser = handlerOrName.parser;
+            resolver = handlerOrName.resolver;
         }
 
         const catcher: EluentExceptionHandler = Object.freeze({
             name,
             on: false,
-            parser
+            resolver
         });
 
         return this.#clone(state => state.catcher = catcher);
     }
 
+    throw(resolver?: EluentThrower): EluentClient<On, never, Catch>;
+    throw(on: EluentStatus | readonly EluentStatus[], resolver?: EluentThrower): EluentClient<On, Else, Catch>;
+    throw(onOrResolver?: EluentStatus | readonly EluentStatus[] | EluentThrower, resolverArg?: EluentThrower): EluentClient<any, any, any> {
+        let on: EluentThrowHandler['on'], resolver: EluentThrowHandler['resolver'] | undefined;
+
+        if (typeof onOrResolver === 'function' || onOrResolver === undefined) {
+            on = true;
+            resolver = onOrResolver;
+        }
+        else {
+            on = onOrResolver;
+            resolver = resolverArg;
+        }
+
+        const handler: EluentThrowHandler = Object.freeze({
+            name: null,
+            on: Array.isArray(on) ? Object.freeze([...on]) : on,
+            resolver: resolver ?? defaultEluentThrower
+        });
+
+        return this.#clone(state => {
+            if (on === true)
+                state.fallback = handler;
+            else
+                state.handlers = [...state.handlers, optimizeHandler(handler),];
+        });
+    }
 
     #makeRequestInit(method?: string, body?: EluentRequestBody, signal?: AbortSignal): RequestInit {
         type EluentRequestInit = RequestInit & { duplex?: 'half'; };
@@ -426,7 +475,7 @@ export class EluentClient<
                     status: response.status,
                     headers: response.headers,
                     body: responseBody,
-                    data: await handler.parser(context),
+                    data: await handler.resolver(context),
                 } as EluentResult<[...On, Catch], Else>;
             }
 
@@ -438,7 +487,7 @@ export class EluentClient<
                 status: response.status,
                 headers: response.headers,
                 body: responseBody,
-                data: await fallback?.parser(context)
+                data: await fallback?.resolver(context)
             } as EluentResult<[...On, Catch], Else>;
         }
         catch (error) {
@@ -454,7 +503,7 @@ export class EluentClient<
                 status: response?.status,
                 headers: response?.headers,
                 body: responseBody,
-                data: await catcher.parser(context),
+                data: await catcher.resolver(context),
             } as EluentResult<[...On, Catch], Else>;
         }
     }
