@@ -26,7 +26,7 @@ export abstract class EluentCollection implements Iterable<EluentCollectionEntry
 
     get size() { return this.#entries.length; }
 
-    #append(key: string, values: EluentCollectionValue, entries: EluentCollectionEntry[]) {
+    #add(key: string, values: EluentCollectionValue, entries: EluentCollectionEntry[]) {
         let resolvedKey: string | undefined;
 
         if (values instanceof Array) {
@@ -41,20 +41,20 @@ export abstract class EluentCollection implements Iterable<EluentCollectionEntry
         }
     }
 
-    append(input: EluentCollectionInput): this;
-    append(key: string, values: EluentCollectionValue): this;
-    append(keyOrInput: string | EluentCollectionInput, values?: EluentCollectionValue): this {
+    add(input: EluentCollectionInput): this;
+    add(key: string, values: EluentCollectionValue): this;
+    add(keyOrInput: string | EluentCollectionInput, values?: EluentCollectionValue): this {
         const entries = [...this.#entries];
 
         if (typeof keyOrInput === 'string') {
-            this.#append(keyOrInput, values, entries);
+            this.#add(keyOrInput, values, entries);
         }
         else {
             const input = Symbol.iterator in keyOrInput ? keyOrInput : Object.entries(keyOrInput);
 
             for (const entry of input) {
                 if (entry[1] !== undefined)
-                    this.#append(entry[0], entry[1], entries);
+                    this.#add(entry[0], entry[1], entries);
             }
         }
 
