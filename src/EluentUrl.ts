@@ -224,19 +224,25 @@ export class EluentUrl {
         }
     }
 
-    withPath(from: URL | EluentUrl): EluentUrl;
-    withPath(from: readonly string[], input: EluentTextType): EluentUrl;
-    withPath(from: URL | EluentUrl | readonly string[], input?: EluentTextType): EluentUrl {
-        return this.#withSegments(Array.isArray(from) ? extractSegments(from) : from, input);
+    withPath(from: URL | EluentUrl, replace?: boolean): EluentUrl;
+    withPath(from: readonly string[], input: EluentTextType, replace?: boolean): EluentUrl;
+    withPath(from: URL | EluentUrl | readonly string[], inputOrReplace?: EluentTextType | boolean, replaceArg?: boolean): EluentUrl {
+        const input = typeof inputOrReplace === 'string' ? inputOrReplace : undefined;
+        const replace = typeof inputOrReplace === 'string' ? replaceArg : inputOrReplace;
+
+        return this.#withSegments(Array.isArray(from) ? extractSegments(from) : from, input, replace);
     }
 
-    withSegments(from: URL | EluentUrl): EluentUrl;
-    withSegments(from: readonly string[], input: EluentTextType): EluentUrl;
-    withSegments(from: URL | EluentUrl | readonly string[], input?: EluentTextType): EluentUrl {
-        return this.#withSegments(from, input);
+    withSegments(from: URL | EluentUrl, replace?: boolean): EluentUrl;
+    withSegments(from: readonly string[], input: EluentTextType, replace?: boolean): EluentUrl;
+    withSegments(from: URL | EluentUrl | readonly string[], inputOrReplace?: EluentTextType | boolean, replaceArg?: boolean): EluentUrl {
+        const input = typeof inputOrReplace === 'string' ? inputOrReplace : undefined;
+        const replace = typeof inputOrReplace === 'string' ? replaceArg : inputOrReplace;
+
+        return this.#withSegments(from, input, replace);
     }
 
-    #withSegments(from: URL | EluentUrl | readonly string[], input?: EluentTextType): EluentUrl {
+    #withSegments(from: URL | EluentUrl | readonly string[], input?: EluentTextType, replace?: boolean): EluentUrl {
         let segments: readonly string[];
 
         if (from instanceof URL)
@@ -246,11 +252,11 @@ export class EluentUrl {
         else
             segments = parseSegments(from, input!);
 
-        if (!segments.length)
+        if (!replace && !segments.length)
             return this;
 
         return this.#clone(state => {
-            state.segments = Object.freeze([...state.segments, ...segments]);
+            state.segments = Object.freeze(replace ? [...segments] : [...state.segments, ...segments]);
 
             state.slash = false;
         });
@@ -260,10 +266,13 @@ export class EluentUrl {
         return this.slash === slash ? this : this.#clone(parts => parts.slash = slash);
     }
 
-    withQuery(from: URL | EluentUrl | EluentQuery | EluentCollectionInput): EluentUrl;
-    withQuery(from: string, input: EluentTextType): EluentUrl;
-    withQuery(from: URL | EluentUrl | EluentQuery | EluentCollectionInput | string, input?: EluentTextType): EluentUrl {
-        let query: EluentQuery = this.#state.query ?? EluentQuery.empty;
+    withQuery(from: URL | EluentUrl | EluentQuery | EluentCollectionInput, replace?: boolean): EluentUrl;
+    withQuery(from: string, input: EluentTextType, replace?: boolean): EluentUrl;
+    withQuery(from: URL | EluentUrl | EluentQuery | EluentCollectionInput | string, inputOrReplace?: boolean | EluentTextType, replaceArg?: boolean): EluentUrl {
+        const input = typeof inputOrReplace === 'string' ? inputOrReplace : undefined;
+        const replace = typeof inputOrReplace === 'string' ? replaceArg : inputOrReplace;
+
+        let query: EluentQuery = replace ? EluentQuery.empty : this.#state.query ?? EluentQuery.empty;
 
         if (typeof from === 'string')
             query = query.addQueryString(from, input!);
@@ -271,6 +280,8 @@ export class EluentUrl {
             query = query.add(from.searchParams);
         else if (from instanceof EluentUrl)
             query = from.#state.query ? query.add(from.#state.query) : query;
+        else if (from instanceof EluentQuery && replace)
+            query = from;
         else
             query = query.add(from);
 
