@@ -1,5 +1,6 @@
-import { EluentQuery, EluentQueryIterable } from "./EluentQuery";
-import type { EluentAction } from "./EluentTypes";
+import { EluentCollectionInput } from './EluentCollection';
+import { EluentQuery } from './EluentQuery';
+import { EluentTextType, parseText } from './EluentTextType';
 
 // Kinds
 const EluentUrlKinds = ['', '.', 'http', 'https'] as const;
@@ -16,13 +17,12 @@ export type EluentUrlState = {
     port?: number;
     segments: readonly string[];
     slash: boolean;
-    params?: URLSearchParams;
+    query?: EluentQuery;
 };
 
 type EluentUrlCache = {
     root?: string;
     path?: string;
-    query?: string;
     address?: string;
     href?: string;
 };
@@ -30,10 +30,6 @@ type EluentUrlCache = {
 export type EluentUrlPart = 'root' | 'path' | 'query';
 
 export type EluentUrlPartSelection = readonly EluentUrlPart[] | boolean;
-
-
-export type EluentUrlInput = 'encoded' | 'text';
-
 
 
 // Class
@@ -71,16 +67,12 @@ export class EluentUrl {
     }
 
     // query
-    get params() {
-        return this.#state.params !== undefined
-            ? new URLSearchParams(this.#state.params)
-            : undefined;
+    get query() {
+        return this.#state.query;
     }
 
-    get query() {
-        return this.#state.params !== undefined
-            ? this.#cache.query ??= this.#state.params.toString()
-            : undefined;
+    get querystring() {
+        return this.#state.query?.toQueryString();
     }
 
     // address
@@ -109,8 +101,8 @@ export class EluentUrl {
 
 
     with(url: URL | EluentUrl, parts: EluentUrlPartSelection): EluentUrl;
-    with(url: string, parts: EluentUrlPartSelection, input: EluentUrlInput): EluentUrl;
-    with(url: string | URL | EluentUrl, parts: EluentUrlPartSelection, input?: EluentUrlInput): EluentUrl {
+    with(url: string, parts: EluentUrlPartSelection, input: EluentTextType): EluentUrl;
+    with(url: string | URL | EluentUrl, parts: EluentUrlPartSelection, input?: EluentTextType): EluentUrl {
         return this.#with(url, parts, input);
     }
 
@@ -119,12 +111,12 @@ export class EluentUrl {
     }
 
     withRoot(from: URL | EluentUrl): EluentUrl;
-    withRoot(from: string, input: EluentUrlInput): EluentUrl;
-    withRoot(from: string | URL | EluentUrl, input?: EluentUrlInput): EluentUrl {
+    withRoot(from: string, input: EluentTextType): EluentUrl;
+    withRoot(from: string | URL | EluentUrl, input?: EluentTextType): EluentUrl {
         return this.#with(from, ['root'], input);
     }
 
-    #with(url: string | URL | EluentUrl, parts: EluentUrlPartSelection, input?: EluentUrlInput): EluentUrl {
+    #with(url: string | URL | EluentUrl, parts: EluentUrlPartSelection, input?: EluentTextType): EluentUrl {
         if (url === this || parts === false || (parts !== true && !parts.length))
             return this;
 
@@ -155,7 +147,7 @@ export class EluentUrl {
                 }
 
                 if (include.query)
-                    newstate.params = state.params;
+                    newstate.query = state.query;
             });
         }
 
@@ -165,7 +157,7 @@ export class EluentUrl {
             let port: EluentUrlState['port'];
             let segments: EluentUrlState['segments'];
             let slash: EluentUrlState['slash'];
-            let params: EluentUrlState['params'];
+            let query: EluentUrlState['query'];
 
             // URL
             if (url instanceof URL) {
@@ -180,8 +172,8 @@ export class EluentUrl {
                 port = url.port ? Number(url.port) : undefined;
                 segments = parseSegments(extractSegments(url.pathname), 'encoded');
                 slash = url.pathname.endsWith('/');
-                params = url.search || url.href.endsWith('?')
-                    ? new URLSearchParams(url.searchParams)
+                query = url.search || url.href.endsWith('?')
+                    ? EluentQuery.empty.add(url.searchParams)
                     : undefined;
             }
             // string 
@@ -209,9 +201,9 @@ export class EluentUrl {
                 segments = parseSegments(extractSegments(path), input!);
                 slash = path.endsWith('/');
 
-                params = result.query === undefined
-                    ? undefined
-                    : applyQuery(new URLSearchParams(), extractQuery(result.query), 'append', input!);
+                query = result.query !== undefined
+                    ? EluentQuery.empty.addQueryString(result.query, input!)
+                    : undefined;
             }
 
             return this.#clone(state => {
@@ -227,24 +219,24 @@ export class EluentUrl {
                 }
 
                 if (include.query)
-                    state.params = params;
+                    state.query = query;
             });
         }
     }
 
-    withPath(from: URL | EluentUrl, action: EluentAction): EluentUrl;
-    withPath(from: readonly string[], action: EluentAction, input: EluentUrlInput): EluentUrl;
-    withPath(from: URL | EluentUrl | readonly string[], action: EluentAction, input?: EluentUrlInput): EluentUrl {
-        return this.#withSegments(Array.isArray(from) ? extractSegments(from) : from, action, input);
+    withPath(from: URL | EluentUrl): EluentUrl;
+    withPath(from: readonly string[], input: EluentTextType): EluentUrl;
+    withPath(from: URL | EluentUrl | readonly string[], input?: EluentTextType): EluentUrl {
+        return this.#withSegments(Array.isArray(from) ? extractSegments(from) : from, input);
     }
 
-    withSegments(from: URL | EluentUrl, action: EluentAction): EluentUrl;
-    withSegments(from: readonly string[], action: EluentAction, input: EluentUrlInput): EluentUrl;
-    withSegments(from: URL | EluentUrl | readonly string[], action: EluentAction, input?: EluentUrlInput): EluentUrl {
-        return this.#withSegments(from, action, input);
+    withSegments(from: URL | EluentUrl): EluentUrl;
+    withSegments(from: readonly string[], input: EluentTextType): EluentUrl;
+    withSegments(from: URL | EluentUrl | readonly string[], input?: EluentTextType): EluentUrl {
+        return this.#withSegments(from, input);
     }
 
-    #withSegments(from: URL | EluentUrl | readonly string[], action: EluentAction, input?: EluentUrlInput): EluentUrl {
+    #withSegments(from: URL | EluentUrl | readonly string[], input?: EluentTextType): EluentUrl {
         let segments: readonly string[];
 
         if (from instanceof URL)
@@ -254,13 +246,11 @@ export class EluentUrl {
         else
             segments = parseSegments(from, input!);
 
-        if (action === 'append' && !segments.length)
+        if (!segments.length)
             return this;
 
         return this.#clone(state => {
-            state.segments = action === 'append'
-                ? Object.freeze([...state.segments, ...segments])
-                : segments;
+            state.segments = Object.freeze([...state.segments, ...segments]);
 
             state.slash = false;
         });
@@ -270,25 +260,22 @@ export class EluentUrl {
         return this.slash === slash ? this : this.#clone(parts => parts.slash = slash);
     }
 
-    withQuery(from: URL | EluentUrl | URLSearchParams, action: EluentAction): EluentUrl;
-    withQuery(from: string | EluentQuery, action: EluentAction, input: EluentUrlInput): EluentUrl;
-    withQuery(from: URL | EluentUrl | URLSearchParams | string | EluentQuery, action: EluentAction, input?: EluentUrlInput): EluentUrl {
-        let entries: EluentQueryIterable;
+    withQuery(from: URL | EluentUrl | EluentQuery | EluentCollectionInput): EluentUrl;
+    withQuery(from: string, input: EluentTextType): EluentUrl;
+    withQuery(from: URL | EluentUrl | EluentQuery | EluentCollectionInput | string, input?: EluentTextType): EluentUrl {
+        let query: EluentQuery = this.#state.query ?? EluentQuery.empty;
 
-        if (from instanceof URL)
-            entries = from.searchParams.entries();
-        else if (from instanceof URLSearchParams)
-            entries = from.entries(), input = 'text';
+        if (typeof from === 'string')
+            query = query.addQueryString(from, input!);
+        else if (from instanceof URL)
+            query = query.add(from.searchParams);
         else if (from instanceof EluentUrl)
-            entries = from.#state.params ? from.#state.params.entries() : [];
-        else if (typeof from === 'string')
-            entries = extractQuery(from);
+            query = from.#state.query ? query.add(from.#state.query) : query;
         else
-            entries = Symbol.iterator in from ? from : Object.entries(from);
+            query = query.add(from);
 
-        const params = applyQuery(new URLSearchParams(this.#state.params), entries, action, input ?? 'text');
 
-        return this.#clone(state => state.params = params);
+        return this.#clone(state => state.query = query);
     }
 };
 
@@ -304,15 +291,7 @@ const EluentUrlRegex = /^(?:(?:(?:(?:(?<scheme>[a-zA-Z][a-zA-Z0-9+.-]*):)?\/\/(?
 
 type EluentUrlRegexGroup = { scheme?: string, host?: string; relative?: string, path?: string, query?: string; };
 
-const parseText = (text: string, input: EluentUrlInput): string => {
-    if (input === 'encoded')
-        text = decodeURIComponent(text);
 
-    if (!text.isWellFormed())
-        throw new TypeError('Invalid Unicode');
-
-    return text;
-};
 
 const ensureUrlKind = (url: URL): EluentUrlKind => {
     const kind = url.protocol.slice(0, -1);
@@ -326,9 +305,9 @@ const ensureUrlKind = (url: URL): EluentUrlKind => {
 const extractSegments = (path: string | readonly string[]) =>
     (typeof path === 'string' ? path.split('/') : path.flatMap(segment => segment.split('/')));
 
-const parseSegments = (segments: readonly string[], input: EluentUrlInput): readonly string[] => {
+const parseSegments = (segments: readonly string[], input: EluentTextType): readonly string[] => {
     segments = segments.map(segment => {
-        segment = parseText(segment, input).trim();
+        segment = parseText(segment, input);
 
         if (segment === '.' || segment === '..')
             throw new TypeError('Path navigation is not supported');
@@ -340,57 +319,4 @@ const parseSegments = (segments: readonly string[], input: EluentUrlInput): read
     }).filter(Boolean);
 
     return segments.length ? Object.freeze(segments) : emptyState.segments;
-};
-
-const extractQuery = (query: string): EluentQueryIterable => {
-    query = query.trim();
-
-    if (query.startsWith('?'))
-        query = query.slice(1);
-
-    return query.split('&').values().filter(Boolean).map(entry => {
-        const index = entry.indexOf('=');
-
-        return index === -1
-            ? [entry, '']
-            : [entry.slice(0, index), entry.slice(index + 1)];
-    });
-};
-
-const parseQueryText = (text: string, input: EluentUrlInput): string =>
-    parseText(input === 'encoded' ? text.replace(/\+/g, ' ') : text, input);
-
-const applyQuery = (params: URLSearchParams, entries: EluentQueryIterable, action: EluentAction, input: EluentUrlInput): URLSearchParams => {
-    const replacedKeys = action === 'replace' ? new Set<string>() : undefined;
-
-    for (const [key, value] of entries) {
-        const name = parseQueryText(key, input);
-        const values = Array.isArray(value) ? value : [value];
-
-        for (const item of values) {
-            // No-Op
-            if (item === undefined)
-                continue;
-
-            // Delete Key
-            if (item === null) {
-                params.delete(name);
-                replacedKeys?.add(name);
-            }
-            else {
-                const text = parseQueryText(String(item), input);
-
-                // Replace Key if never seen before 
-                if (replacedKeys && !replacedKeys.has(name)) {
-                    params.set(name, text);
-                    replacedKeys.add(name);
-                }
-                // Append Key
-                else
-                    params.append(name, text);
-            }
-        }
-    }
-
-    return params;
 };
