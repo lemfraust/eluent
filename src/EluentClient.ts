@@ -1,6 +1,7 @@
 import type { EluentRequestBody, EluentResponseBody } from "./EluentBody";
 import type { EluentCollectionInput, EluentCollectionValue } from "./EluentCollection";
 import { EluentHeaders } from "./EluentHeaders";
+import { EluentQuery } from "./EluentQuery";
 import type { EluentTextType } from "./EluentText";
 import { EluentUrl, type EluentUrlPartSelection, } from "./EluentUrl";
 
@@ -116,8 +117,18 @@ const optimizeHandler = (handler: EluentResponseHandler<string> | EluentThrowHan
     };
 };
 
+export type EluentMethod = 'GET' | 'HEAD' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+
+export type EluentExecuteArgs<Method extends EluentMethod> =
+    [Method] extends [never]
+    ? never
+    : Method extends 'GET' | 'HEAD'
+    ? [signal?: AbortSignal]
+    : [body?: EluentRequestBody, signal?: AbortSignal];
+
 type EluentState = {
     url: EluentUrl;
+    method?: EluentMethod;
     fetcher?: EluentFetcher;
     headers: EluentHeaders;
     handlers: readonly EluentOptimizedHandler[];
@@ -139,7 +150,8 @@ const emptyState: EluentState = Object.freeze({
 export class EluentClient<
     On extends readonly EluentResponseHandler[] = [],
     Else extends EluentFallbackHandler | null = null,
-    Catch extends EluentExceptionHandler = never
+    Catch extends EluentExceptionHandler = never,
+    Method extends EluentMethod = never,
 > {
     #state: EluentState = emptyState;
 
@@ -165,27 +177,30 @@ export class EluentClient<
 
 
     // URL SETTERS
-    to(url: URL | EluentUrl, parts?: EluentUrlPartSelection): EluentClient<On, Else, Catch>;
-    to(url: string, parts?: EluentUrlPartSelection, input?: EluentTextType): EluentClient<On, Else, Catch>;
-    to(url: string | URL | EluentUrl, parts?: EluentUrlPartSelection, input?: EluentTextType): EluentClient<On, Else, Catch> {
+    to(url: (url: EluentUrl) => EluentUrl): EluentClient<On, Else, Catch, Method>;
+    to(url: URL | EluentUrl, parts?: EluentUrlPartSelection): EluentClient<On, Else, Catch, Method>;
+    to(url: string, parts?: EluentUrlPartSelection, input?: EluentTextType): EluentClient<On, Else, Catch, Method>;
+    to(url: string | URL | EluentUrl | ((url: EluentUrl) => EluentUrl), parts?: EluentUrlPartSelection, input?: EluentTextType): EluentClient<On, Else, Catch, Method> {
         parts ??= true;
         input ??= 'encoded';
-        return this.#clone(state => state.url = typeof url === 'string'
-            ? state.url.with(url, parts, input)
-            : state.url.with(url, parts));
+        return this.#clone(state => state.url = typeof url === 'function'
+            ? url(state.url)
+            : typeof url === 'string'
+                ? state.url.with(url, parts, input)
+                : state.url.with(url, parts));
     }
 
-    root(url: string, input?: EluentTextType): EluentClient<On, Else, Catch>;
-    root(url: URL | EluentUrl): EluentClient<On, Else, Catch>;
-    root(url: string | URL | EluentUrl, input?: EluentTextType): EluentClient<On, Else, Catch> {
+    root(url: string, input?: EluentTextType): EluentClient<On, Else, Catch, Method>;
+    root(url: URL | EluentUrl): EluentClient<On, Else, Catch, Method>;
+    root(url: string | URL | EluentUrl, input?: EluentTextType): EluentClient<On, Else, Catch, Method> {
         return this.#clone(state => state.url = typeof url === 'string' ? state.url.withRoot(url, input ?? 'encoded') : state.url.withRoot(url));
     }
 
-    segments(values: string | readonly string[], input: EluentTextType = 'plain'): EluentClient<On, Else, Catch> {
+    segments(values: string | readonly string[], input: EluentTextType = 'plain'): EluentClient<On, Else, Catch, Method> {
         return this.#clone(state => state.url = state.url.withSegments(Array.isArray(values) ? values : [values], input));
     }
 
-    path(values: string | readonly string[], input: EluentTextType = 'plain'): EluentClient<On, Else, Catch> {
+    path(values: string | readonly string[], input: EluentTextType = 'plain'): EluentClient<On, Else, Catch, Method> {
         return this.#clone(state => state.url = state.url.withPath(Array.isArray(values) ? values : [values], input));
     };
 
@@ -197,8 +212,13 @@ export class EluentClient<
         return this.#clone(state => state.url = state.url.withQuery({ [key]: value }));
     }
 
-    params(values: EluentCollectionInput): EluentClient<On, Else, Catch> {
-        return this.#clone(state => state.url = state.url.withQuery(values));
+    params(from: (query: EluentQuery | undefined) => EluentQuery): EluentClient<On, Else, Catch, Method>;
+    params(from: EluentCollectionInput): EluentClient<On, Else, Catch, Method>;
+    params(from: EluentCollectionInput | ((query: EluentQuery | undefined) => EluentQuery)): EluentClient<On, Else, Catch, Method> {
+        return this.#clone(state => state.url =
+            typeof from === 'function'
+                ? state.url.withQuery(from(state.url.query), true)
+                : state.url.withQuery(from));
     };
 
     fetcher(value: EluentFetcher) {
@@ -206,63 +226,68 @@ export class EluentClient<
     }
 
 
-    cache(value: RequestInit['cache']): EluentClient<On, Else, Catch> {
+    cache(value: RequestInit['cache']): EluentClient<On, Else, Catch, Method> {
         return this.#clone(state => { state.cache = value; });
     };
 
-    credentials(value: RequestInit['credentials']): EluentClient<On, Else, Catch> {
+    credentials(value: RequestInit['credentials']): EluentClient<On, Else, Catch, Method> {
         return this.#clone(state => { state.credentials = value; });
     };
 
-    header(name: string, value: EluentCollectionValue): EluentClient<On, Else, Catch> {
+    header(name: string, value: EluentCollectionValue): EluentClient<On, Else, Catch, Method> {
         return this.#clone(state => state.headers = state.headers.add(name, value));
     };
 
-    headers(values: EluentCollectionInput): EluentClient<On, Else, Catch> {
-        return this.#clone(state => state.headers = state.headers.add(values));
+    headers(from: (headers: EluentHeaders) => EluentHeaders): EluentClient<On, Else, Catch, Method>;
+    headers(from: EluentCollectionInput): EluentClient<On, Else, Catch, Method>;
+    headers(from: EluentCollectionInput | ((headers: EluentHeaders) => EluentHeaders)): EluentClient<On, Else, Catch, Method> {
+        return this.#clone(state => state.headers =
+            typeof from === 'function'
+                ? from(state.headers)
+                : state.headers.add(from));
     };
 
-    integrity(value: RequestInit['integrity']): EluentClient<On, Else, Catch> {
+    integrity(value: RequestInit['integrity']): EluentClient<On, Else, Catch, Method> {
         return this.#clone(state => state.integrity = value);
     };
 
-    keepalive(value: RequestInit['keepalive']): EluentClient<On, Else, Catch> {
+    keepalive(value: RequestInit['keepalive']): EluentClient<On, Else, Catch, Method> {
         return this.#clone(state => state.keepalive = value);
     };
 
-    mode(value: RequestInit['mode']): EluentClient<On, Else, Catch> {
+    mode(value: RequestInit['mode']): EluentClient<On, Else, Catch, Method> {
         return this.#clone(state => state.mode = value);
     };
 
-    priority(value: RequestInit['priority']): EluentClient<On, Else, Catch> {
+    priority(value: RequestInit['priority']): EluentClient<On, Else, Catch, Method> {
         return this.#clone(state => state.priority = value);
     };
 
-    redirect(value: RequestInit['redirect']): EluentClient<On, Else, Catch> {
+    redirect(value: RequestInit['redirect']): EluentClient<On, Else, Catch, Method> {
         return this.#clone(state => state.redirect = value);
     };
 
-    referrer(value: RequestInit['referrer']): EluentClient<On, Else, Catch> {
+    referrer(value: RequestInit['referrer']): EluentClient<On, Else, Catch, Method> {
         return this.#clone(state => state.referrer = value);
     };
 
-    referrerPolicy(value: RequestInit['referrerPolicy']): EluentClient<On, Else, Catch> {
+    referrerPolicy(value: RequestInit['referrerPolicy']): EluentClient<On, Else, Catch, Method> {
         return this.#clone(state => state.referrerPolicy = value);
     };
 
     on<const Name extends string, const Data>(
         handler: EluentResponseHandler<Name, Data>,
-    ): EluentClient<[...On, EluentResponseHandler<Name, Data>], Else, Catch>;
+    ): EluentClient<[...On, EluentResponseHandler<Name, Data>], Else, Catch, Method>;
     on<const Name extends string, const Data>(
         name: Name,
         on: EluentStatus | readonly EluentStatus[],
         resolver: EluentResponseResolver<Data>
-    ): EluentClient<[...On, EluentResponseHandler<Name, Data>], Else, Catch>;
+    ): EluentClient<[...On, EluentResponseHandler<Name, Data>], Else, Catch, Method>;
     on(
         handlerOrName: EluentHandler | string,
         onArg?: EluentStatus | readonly EluentStatus[],
         resolverArg?: EluentResponseResolver<unknown>
-    ): EluentClient<any, any, any> {
+    ): EluentClient<any, any, any, any> {
         let name, on, resolver;
 
         if (typeof handlerOrName === 'string') {
@@ -289,15 +314,15 @@ export class EluentClient<
 
     else<const Name extends string, const Data>(
         handler: EluentFallbackHandler<Name, Data>,
-    ): EluentClient<On, EluentFallbackHandler<Name, Data>, Catch>;
+    ): EluentClient<On, EluentFallbackHandler<Name, Data>, Catch, Method>;
     else<const Name extends string, const Data>(
         name: Name,
         resolver: EluentResponseResolver<Data>,
-    ): EluentClient<On, EluentFallbackHandler<Name, Data>, Catch>;
+    ): EluentClient<On, EluentFallbackHandler<Name, Data>, Catch, Method>;
     else(
         handlerOrName: EluentFallbackHandler | string,
         resolverArg?: EluentResponseResolver<unknown>,
-    ): EluentClient<On, EluentFallbackHandler, Catch> {
+    ): EluentClient<On, EluentFallbackHandler, Catch, Method> {
         let name, resolver;
 
         if (typeof handlerOrName === 'string') {
@@ -320,15 +345,15 @@ export class EluentClient<
 
     catch<const Name extends string, const Data>(
         handler: EluentExceptionHandler<Name, Data>,
-    ): EluentClient<On, Else, EluentExceptionHandler<Name, Data>>;
+    ): EluentClient<On, Else, EluentExceptionHandler<Name, Data>, Method>;
     catch<const Name extends string, const Data>(
         name: Name,
         resolver: EluentExceptionResolver<Data>,
-    ): EluentClient<On, Else, EluentExceptionHandler<Name, Data>>;
+    ): EluentClient<On, Else, EluentExceptionHandler<Name, Data>, Method>;
     catch(
         handlerOrName: EluentExceptionHandler | string,
         resolverArg?: EluentExceptionResolver<unknown>,
-    ): EluentClient<On, Else, EluentExceptionHandler> {
+    ): EluentClient<On, Else, EluentExceptionHandler, Method> {
         let name, resolver;
 
         if (typeof handlerOrName === 'string') {
@@ -349,9 +374,15 @@ export class EluentClient<
         return this.#clone(state => state.catcher = catcher);
     }
 
-    throw(resolver?: EluentThrower): EluentClient<On, never, Catch>;
-    throw(on: EluentStatus | readonly EluentStatus[], resolver?: EluentThrower): EluentClient<On, Else, Catch>;
-    throw(onOrResolver?: EluentStatus | readonly EluentStatus[] | EluentThrower, resolverArg?: EluentThrower): EluentClient<any, any, any> {
+    throw(resolver?: EluentThrower): EluentClient<On, never, Catch, Method>;
+    throw(
+        on: EluentStatus | readonly EluentStatus[],
+        resolver?: EluentThrower
+    ): EluentClient<On, Else, Catch, Method>;
+    throw(
+        onOrResolver?: EluentStatus | readonly EluentStatus[] | EluentThrower,
+        resolverArg?: EluentThrower
+    ): EluentClient<any, any, any, any> {
         let on: EluentThrowHandler['on'], resolver: EluentThrowHandler['resolver'] | undefined;
 
         if (typeof onOrResolver === 'function' || onOrResolver === undefined) {
@@ -424,6 +455,11 @@ export class EluentClient<
         return requestInit;
     };
 
+    method<Method extends EluentMethod>(method: Method): EluentClient<On, Else, Catch, Method> {
+        return this.#clone(state => state.method = method);
+    }
+
+
     // TODO: EluentBody - class which will handle the Body
     async request(method: string, body?: EluentRequestBody, signal?: AbortSignal): Promise<EluentResult<[...On, Catch], Else>> {
         let response: Response | undefined;
@@ -489,6 +525,18 @@ export class EluentClient<
     async put(body?: EluentRequestBody, signal?: AbortSignal) { return this.request('PUT', body, signal); }
     async patch(body?: EluentRequestBody, signal?: AbortSignal) { return this.request('PATCH', body, signal); }
     async delete(body?: EluentRequestBody, signal?: AbortSignal) { return this.request('DELETE', body, signal); }
+
+    async execute(...args: EluentExecuteArgs<Method>): Promise<EluentResult<[...On, Catch], Else>> {
+        const method = this.#state.method;
+
+        if (method === undefined)
+            throw new TypeError('No HTTP method configured');
+
+        if (method === 'GET' || method === 'HEAD')
+            return this.request(method, undefined, args[0] as AbortSignal | undefined);
+
+        return this.request(method, args[0] as EluentRequestBody | undefined, args[1]);
+    }
 }
 
 export const eluent = EluentClient.empty;
