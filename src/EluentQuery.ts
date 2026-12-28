@@ -1,5 +1,5 @@
 import { EluentCollection, EluentCollectionIterable, EluentCollectionType } from "./EluentCollection";
-import { EluentTextType, parseText } from "./EluentTextType";
+import { EluentTextType, parseText } from "./EluentText";
 
 const parseQueryText = (text: string, input: EluentTextType): string =>
     input === 'encoded' ? decodeURIComponent(text.replace(/\+/g, ' ')) : text;

@@ -27,4 +27,6 @@ export class EluentHeaders extends EluentCollection {
 
         return new Headers(this.#headers);
     }
+
+    static get empty() { return this.#empty; }; static #empty = new EluentHeaders();
 }

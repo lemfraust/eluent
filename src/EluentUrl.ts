@@ -1,6 +1,6 @@
 import { EluentCollectionInput } from './EluentCollection';
 import { EluentQuery } from './EluentQuery';
-import { EluentTextType, parseText } from './EluentTextType';
+import { EluentTextType, parseText } from './EluentText';
 
 // Kinds
 const EluentUrlKinds = ['', '.', 'http', 'https'] as const;
