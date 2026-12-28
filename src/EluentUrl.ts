@@ -1,3 +1,4 @@
+import { EluentQuery, EluentQueryIterable } from "./EluentQuery";
 import type { EluentAction } from "./EluentTypes";
 
 // Kinds
@@ -9,7 +10,7 @@ const validKinds = new Set(EluentUrlKinds as readonly string[]);
 
 
 // Types
-type EluentUrlState = {
+export type EluentUrlState = {
     kind: EluentUrlKind;
     host: string;
     port?: number;
@@ -33,17 +34,6 @@ export type EluentUrlPartSelection = readonly EluentUrlPart[] | boolean;
 
 export type EluentUrlInput = 'encoded' | 'text';
 
-
-export type EluentUrlParam = string | number | boolean | null | undefined;
-
-
-export type EluentUrlQueryValue = EluentUrlParam | readonly EluentUrlParam[];
-
-export type EluentUrlQueryRecord = Record<string, EluentUrlQueryValue>;
-
-export type EluentUrlQueryIterable = Iterable<readonly [string, EluentUrlQueryValue]>;
-
-export type EluentUrlQuery = EluentUrlQueryIterable | EluentUrlQueryRecord;
 
 
 // Class
@@ -281,9 +271,9 @@ export class EluentUrl {
     }
 
     withQuery(from: URL | EluentUrl | URLSearchParams, action: EluentAction): EluentUrl;
-    withQuery(from: string | EluentUrlQuery, action: EluentAction, input: EluentUrlInput): EluentUrl;
-    withQuery(from: URL | EluentUrl | URLSearchParams | string | EluentUrlQuery, action: EluentAction, input?: EluentUrlInput): EluentUrl {
-        let entries: EluentUrlQueryIterable;
+    withQuery(from: string | EluentQuery, action: EluentAction, input: EluentUrlInput): EluentUrl;
+    withQuery(from: URL | EluentUrl | URLSearchParams | string | EluentQuery, action: EluentAction, input?: EluentUrlInput): EluentUrl {
+        let entries: EluentQueryIterable;
 
         if (from instanceof URL)
             entries = from.searchParams.entries();
@@ -352,7 +342,7 @@ const parseSegments = (segments: readonly string[], input: EluentUrlInput): read
     return segments.length ? Object.freeze(segments) : emptyState.segments;
 };
 
-const extractQuery = (query: string): EluentUrlQueryIterable => {
+const extractQuery = (query: string): EluentQueryIterable => {
     query = query.trim();
 
     if (query.startsWith('?'))
@@ -370,7 +360,7 @@ const extractQuery = (query: string): EluentUrlQueryIterable => {
 const parseQueryText = (text: string, input: EluentUrlInput): string =>
     parseText(input === 'encoded' ? text.replace(/\+/g, ' ') : text, input);
 
-const applyQuery = (params: URLSearchParams, entries: EluentUrlQueryIterable, action: EluentAction, input: EluentUrlInput): URLSearchParams => {
+const applyQuery = (params: URLSearchParams, entries: EluentQueryIterable, action: EluentAction, input: EluentUrlInput): URLSearchParams => {
     const replacedKeys = action === 'replace' ? new Set<string>() : undefined;
 
     for (const [key, value] of entries) {

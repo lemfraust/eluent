@@ -1,7 +1,8 @@
 import type { EluentRequestBody, EluentResponseBody } from "./EluentBody";
 import type { EluentHeaders } from "./EluentHeaders";
+import { type EluentQuery, type EluentQueryValue } from './EluentQuery';
 import type { EluentAction } from "./EluentTypes";
-import { EluentUrl, EluentUrlInput, EluentUrlPartSelection, type EluentUrlQuery, type EluentUrlQueryValue } from "./EluentUrl";
+import { EluentUrl, EluentUrlInput, EluentUrlPartSelection, } from "./EluentUrl";
 
 
 export type EluentStatusWildcard = 'x';
@@ -186,11 +187,11 @@ export class EluentClient<
         return this.#clone(state => state.url = state.url.withSlash(value));
     }
 
-    param(key: string, value: EluentUrlQueryValue, action: EluentAction = 'replace', input: EluentUrlInput = 'text') {
+    param(key: string, value: EluentQueryValue, action: EluentAction = 'replace', input: EluentUrlInput = 'text') {
         return this.#clone(state => state.url = state.url.withQuery({ [key]: value }, action, input));
     }
 
-    params(values: EluentUrlQuery, action: EluentAction = 'replace', input: EluentUrlInput = 'text'): EluentClient<On, Else, Catch> {
+    params(values: EluentQuery, action: EluentAction = 'replace', input: EluentUrlInput = 'text'): EluentClient<On, Else, Catch> {
         return this.#clone(state => state.url = state.url.withQuery(values, action, input));
     };
 
@@ -228,10 +229,11 @@ export class EluentClient<
             if (values) {
                 const headers = new Headers(state.headers);
 
-                if (!Array.isArray(values))
-                    values = Object.entries(values);
+                const entries = Symbol.iterator in values ?
+                    values :
+                    Object.entries(values);
 
-                for (const [name, value] of values) {
+                for (const [name, value] of entries) {
                     if (action === 'append')
                         headers.append(name, value);
                     else
