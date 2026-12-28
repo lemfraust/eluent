@@ -1,14 +1,40 @@
-import { EluentCollection, EluentCollectionType } from "./EluentCollection";
+import { EluentCollection, EluentCollectionIterable, EluentCollectionType } from "./EluentCollection";
+import { EluentTextType, parseText } from "./EluentTextType";
+
+const parseQueryText = (text: string, input: EluentTextType): string =>
+    input === 'encoded' ? decodeURIComponent(text.replace(/\+/g, ' ')) : text;
+
+const extractQuery = (query: string, input: EluentTextType): EluentCollectionIterable => {
+    query = query.trim();
+
+    if (query.startsWith('?'))
+        query = query.slice(1);
+
+    return query.split('&').values().filter(Boolean).map(entry => {
+        const index = entry.indexOf('=');
+
+        return index === -1
+            ? [parseQueryText(entry, input), '']
+            : [
+                parseQueryText(entry.slice(0, index), input),
+                parseQueryText(entry.slice(index + 1), input)
+            ];
+    });
+};
 
 export class EluentQuery extends EluentCollection {
     #params: URLSearchParams | undefined;
 
+    addQueryString(query: string, input: EluentTextType) {
+        return this.add(extractQuery(query, input));
+    }
+
     protected override normalizeKey(key: string): string {
-        return key;
+        return parseText(key, 'plain');
     }
 
     protected override normalizeValue(value: NonNullable<EluentCollectionType>): string {
-        return value.toString();
+        return parseText(value.toString(), 'plain');
     }
 
     protected override clone(): this {
@@ -25,4 +51,7 @@ export class EluentQuery extends EluentCollection {
     toQueryString(): string { return this.#searchparams.toString(); }
 
     override toString() { return this.toQueryString(); }
+
+    static get empty() { return this.#empty; }; static #empty = new EluentQuery();
 }
+
