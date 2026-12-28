@@ -1,8 +1,8 @@
 import type { EluentRequestBody, EluentResponseBody } from "./EluentBody";
-import type { EluentHeaders } from "./EluentHeaders";
-import { type EluentQuery, type EluentQueryValue } from './EluentQuery';
-import type { EluentAction } from "./EluentTypes";
-import { EluentUrl, EluentUrlInput, EluentUrlPartSelection, } from "./EluentUrl";
+import type { EluentCollectionInput, EluentCollectionValue } from "./EluentCollection";
+import { EluentHeaders } from "./EluentHeaders";
+import type { EluentTextType } from "./EluentText";
+import { EluentUrl, type EluentUrlPartSelection, } from "./EluentUrl";
 
 
 export type EluentStatusWildcard = 'x';
@@ -119,17 +119,22 @@ const optimizeHandler = (handler: EluentResponseHandler<string> | EluentThrowHan
 type EluentState = {
     url: EluentUrl;
     fetcher?: EluentFetcher;
-    handlers: EluentOptimizedHandler[];
+    headers: EluentHeaders;
+    handlers: readonly EluentOptimizedHandler[];
     fallback?: EluentFallbackHandler | EluentThrowHandler;
     catcher?: EluentExceptionHandler;
 } & Pick<RequestInit,
-    'cache' | 'credentials' | 'headers' |
-    'integrity' | 'keepalive' | 'mode' | 'priority' |
+    'cache' | 'credentials' | 'integrity' |
+    'keepalive' | 'mode' | 'priority' |
     'redirect' | 'referrer' | 'referrerPolicy'
 >;
 
 // Class
-const emptyState: EluentState = Object.freeze({ url: EluentUrl.empty, handlers: Object.freeze([]) as any as EluentOptimizedHandler[] });
+const emptyState: EluentState = Object.freeze({
+    url: EluentUrl.empty,
+    headers: EluentHeaders.empty,
+    handlers: Object.freeze([])
+});
 
 export class EluentClient<
     On extends readonly EluentResponseHandler[] = [],
@@ -138,8 +143,7 @@ export class EluentClient<
 > {
     #state: EluentState = emptyState;
 
-    static #empty = new EluentClient<any, any, any>();
-    static get empty(): EluentClient { return this.#empty as unknown as EluentClient; }
+    static #empty = new EluentClient(); static get empty(): EluentClient { return EluentClient.#empty; }
 
     #clone<
         NewHandlers extends readonly EluentResponseHandler[] = On,
@@ -152,6 +156,8 @@ export class EluentClient<
 
         alter(result.#state);
 
+        Object.freeze(result.#state);
+
         return result;
     }
 
@@ -160,8 +166,8 @@ export class EluentClient<
 
     // URL SETTERS
     to(url: URL | EluentUrl, parts?: EluentUrlPartSelection): EluentClient<On, Else, Catch>;
-    to(url: string, parts?: EluentUrlPartSelection, input?: EluentUrlInput): EluentClient<On, Else, Catch>;
-    to(url: string | URL | EluentUrl, parts?: EluentUrlPartSelection, input?: EluentUrlInput): EluentClient<On, Else, Catch> {
+    to(url: string, parts?: EluentUrlPartSelection, input?: EluentTextType): EluentClient<On, Else, Catch>;
+    to(url: string | URL | EluentUrl, parts?: EluentUrlPartSelection, input?: EluentTextType): EluentClient<On, Else, Catch> {
         parts ??= true;
         input ??= 'encoded';
         return this.#clone(state => state.url = typeof url === 'string'
@@ -169,32 +175,31 @@ export class EluentClient<
             : state.url.with(url, parts));
     }
 
-    root(url: string, input?: EluentUrlInput): EluentClient<On, Else, Catch>;
+    root(url: string, input?: EluentTextType): EluentClient<On, Else, Catch>;
     root(url: URL | EluentUrl): EluentClient<On, Else, Catch>;
-    root(url: string | URL | EluentUrl, input?: EluentUrlInput): EluentClient<On, Else, Catch> {
+    root(url: string | URL | EluentUrl, input?: EluentTextType): EluentClient<On, Else, Catch> {
         return this.#clone(state => state.url = typeof url === 'string' ? state.url.withRoot(url, input ?? 'encoded') : state.url.withRoot(url));
     }
 
-    segments(values: string | string[], input: EluentUrlInput = 'text'): EluentClient<On, Else, Catch> {
-        return this.#clone(state => state.url = state.url.withSegments(Array.isArray(values) ? values : [values], 'append', input));
+    segments(values: string | readonly string[], input: EluentTextType = 'plain'): EluentClient<On, Else, Catch> {
+        return this.#clone(state => state.url = state.url.withSegments(Array.isArray(values) ? values : [values], input));
     }
 
-    path(values: string | string[], input: EluentUrlInput = 'text'): EluentClient<On, Else, Catch> {
-        return this.#clone(state => state.url = state.url.withPath(Array.isArray(values) ? values : [values], 'append', input));
+    path(values: string | readonly string[], input: EluentTextType = 'plain'): EluentClient<On, Else, Catch> {
+        return this.#clone(state => state.url = state.url.withPath(Array.isArray(values) ? values : [values], input));
     };
 
     slash(value: boolean = true) {
         return this.#clone(state => state.url = state.url.withSlash(value));
     }
 
-    param(key: string, value: EluentQueryValue, action: EluentAction = 'replace', input: EluentUrlInput = 'text') {
-        return this.#clone(state => state.url = state.url.withQuery({ [key]: value }, action, input));
+    param(key: string, value: EluentCollectionValue) {
+        return this.#clone(state => state.url = state.url.withQuery({ [key]: value }));
     }
 
-    params(values: EluentQuery, action: EluentAction = 'replace', input: EluentUrlInput = 'text'): EluentClient<On, Else, Catch> {
-        return this.#clone(state => state.url = state.url.withQuery(values, action, input));
+    params(values: EluentCollectionInput): EluentClient<On, Else, Catch> {
+        return this.#clone(state => state.url = state.url.withQuery(values));
     };
-
 
     fetcher(value: EluentFetcher) {
         return this.#clone(state => state.fetcher = value);
@@ -209,43 +214,12 @@ export class EluentClient<
         return this.#clone(state => { state.credentials = value; });
     };
 
-    header(name: string, value: string, action: EluentAction = 'replace'): EluentClient<On, Else, Catch> {
-        return this.#clone(state => {
-
-            const headers = new Headers(state.headers);
-
-            if (action === 'append')
-                headers.append(name, value);
-            else
-                headers.set(name, value);
-
-            state.headers = headers;
-        });
+    header(name: string, value: EluentCollectionValue): EluentClient<On, Else, Catch> {
+        return this.#clone(state => state.headers = state.headers.add(name, value));
     };
 
-    headers(values: EluentHeaders, action: EluentAction = 'replace'): EluentClient<On, Else, Catch> {
-        return this.#clone(state => {
-
-            if (values) {
-                const headers = new Headers(state.headers);
-
-                const entries = Symbol.iterator in values ?
-                    values :
-                    Object.entries(values);
-
-                for (const [name, value] of entries) {
-                    if (action === 'append')
-                        headers.append(name, value);
-                    else
-                        headers.set(name, value);
-                }
-
-                state.headers = headers;
-            }
-            else
-                state.headers = undefined;
-
-        });
+    headers(values: EluentCollectionInput): EluentClient<On, Else, Catch> {
+        return this.#clone(state => state.headers = state.headers.add(values));
     };
 
     integrity(value: RequestInit['integrity']): EluentClient<On, Else, Catch> {
@@ -403,16 +377,16 @@ export class EluentClient<
         });
     }
 
-    #makeRequestInit(method?: string, body?: EluentRequestBody, signal?: AbortSignal): RequestInit {
+    #makeRequestInit(method: string, body?: EluentRequestBody, signal?: AbortSignal): RequestInit {
         type EluentRequestInit = RequestInit & { duplex?: 'half'; };
 
         let {
-            cache, credentials, headers, integrity,
+            cache, credentials, integrity,
             keepalive, mode, priority, redirect,
             referrer, referrerPolicy,
         } = this.#state;
 
-        headers = headers ? new Headers(headers) : undefined;
+        let headers = this.#state.headers.toHeaders();
 
         let bodyInit: BodyInit | undefined;
 
@@ -429,7 +403,7 @@ export class EluentClient<
                 bodyInit = body;
             }
             else {
-                if (!(headers = headers ?? new Headers()).has('Content-Type'))
+                if (!headers.has('Content-Type'))
                     headers.set('Content-Type', 'application/json');
 
                 bodyInit = JSON.stringify(body);
@@ -469,7 +443,6 @@ export class EluentClient<
                     continue;
 
                 const handler = optimized.handler;
-
 
                 return {
                     name: handler.name,
