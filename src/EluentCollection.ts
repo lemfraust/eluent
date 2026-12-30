@@ -1,14 +1,35 @@
 export type EluentCollectionType = string | boolean | number | undefined;
 
-export type EluentCollectionValue<Type = EluentCollectionType> = readonly Type[] | Type;
+
+export type EluentCollectionValue<T = EluentCollectionType> = readonly T[] | T;
 
 export type EluentCollectionEntry<T = string> = readonly [key: string, value: T];
 
-export type EluentCollectionIterable = Iterable<EluentCollectionEntry<EluentCollectionValue>>;
+export type EluentCollectionIterable<T = EluentCollectionValue> = Iterable<EluentCollectionEntry<T>>;
 
-export type EluentCollectionRecord = Record<string, EluentCollectionValue>;
+export type EluentCollectionRecord<T = EluentCollectionValue> = Record<string, T>;
 
-export type EluentCollectionInput = EluentCollectionIterable | EluentCollectionRecord;
+export type EluentCollectionInput<T = EluentCollectionValue> = EluentCollectionIterable<T> | EluentCollectionRecord<T>;
+
+
+export type EluentCollectionAction = 'add' | 'set' | 'replace';
+
+export type EluentCollectionActionType = EluentCollectionType | null;
+
+export type EluentCollectionActionValue = EluentCollectionValue<EluentCollectionActionType>;
+
+export type EluentCollectionActionInput = EluentCollectionInput<EluentCollectionActionValue>;
+
+
+type EluentCollectionActionNormalType = string | undefined | null;
+
+type EluentCollectionActionNormalEntry = EluentCollectionEntry<EluentCollectionActionNormalType>;
+
+type EluentCollectionActionNormalList = Array<EluentCollectionActionNormalEntry | undefined>;
+
+type EluentCollectionKeylist = { indexes: number[], current: number; };
+
+type EluentCollectionKeylistMap = Record<string, EluentCollectionKeylist>;
 
 
 const empty = Object.freeze([]);
@@ -21,127 +42,149 @@ function* entryValues(entries: readonly EluentCollectionEntry[]) {
     for (const entry of entries) yield entry[1];
 }
 
-
 export abstract class EluentCollection implements Iterable<EluentCollectionEntry> {
     #entries: readonly EluentCollectionEntry[] = empty;
 
     get size() { return this.#entries.length; }
 
-    #foreach(key: string, offset: number, count: number | undefined, fn: (value: string, index: number, key: string) => boolean | void): string {
+    #normalizeEntry(key: string, value: EluentCollectionActionType): EluentCollectionActionNormalEntry {
+        const normal = value != null ? this.normalizeValue(value) : value;
+
+        return Object.freeze([key, normal]);
+    };
+
+    #normalize(input: EluentCollectionActionInput, keylistmap: EluentCollectionKeylistMap): EluentCollectionActionNormalList {
+        const entries = Symbol.iterator in input ? input : Object.entries(input);
+
+        const normalized: EluentCollectionActionNormalEntry[] = [];
+
+        let count = 0;
+
+        for (const entry of entries) {
+            const key = this.normalizeKey(entry[0]);
+
+            const keylist = (keylistmap[key] ??= { indexes: [], current: 0 });
+
+            if (Array.isArray(entry[1])) {
+                normalized.push(...Array.from(entry[1], (v): EluentCollectionActionNormalEntry => {
+                    keylist.indexes.push(count++);
+                    return this.#normalizeEntry(key, v);
+                }));
+            }
+            else {
+                keylist.indexes.push(count++);
+                normalized.push(this.#normalizeEntry(key, entry[1] as EluentCollectionActionType));
+            }
+        }
+
+        return normalized;
+    };
+
+    #applyInput(action: EluentCollectionAction, input: EluentCollectionActionInput): this {
+        const keylistmap: EluentCollectionKeylistMap = Object.create(null);
+
+        const normalized = this.#normalize(input, keylistmap);
+
+        let entries: EluentCollectionEntry[];
+
+        if (action === 'add') {
+            entries = [...this.#entries];
+        }
+        else {
+            entries = [];
+
+            for (const entry of this.#entries) {
+                const keylist = keylistmap[entry[0]];
+
+                if (keylist) {
+                    if (keylist.current < keylist.indexes.length) {
+                        const index = keylist.indexes[keylist.current++];
+
+                        const newentry = normalized[index]!;
+
+                        normalized[index] = undefined;
+
+                        if (newentry[1] === null)
+                            continue;
+                        else if (newentry[1] !== undefined) {
+                            entries.push(newentry as EluentCollectionEntry);
+                            continue;
+                        }
+                    }
+                    else if (action === 'replace') {
+                        continue;
+                    }
+                }
+
+                entries.push(entry);
+            }
+        }
+
+        entries.push(...normalized.filter((e): e is EluentCollectionEntry => e !== undefined && e[1] != null));
+
+        const clone = this.clone();
+
+        clone.#entries = Object.freeze(entries);
+
+        return clone;
+    }
+
+    #apply(action: EluentCollectionAction, keyOrInput: string | EluentCollectionActionInput, values?: EluentCollectionActionValue): this {
+        return typeof keyOrInput === 'string'
+            ? this.#applyInput(action, { [keyOrInput]: values })
+            : this.#applyInput(action, keyOrInput);
+
+    }
+
+    apply(action: EluentCollectionAction, input: EluentCollectionActionInput): this;
+    apply(action: EluentCollectionAction, key: string, values: EluentCollectionActionValue): this;
+    apply(action: EluentCollectionAction, keyOrInput: string | EluentCollectionActionInput, values?: EluentCollectionActionValue): this {
+        return this.#apply(action, keyOrInput, values);
+    }
+
+    add(input: EluentCollectionActionInput): this;
+    add(key: string, values: EluentCollectionActionValue): this;
+    add(keyOrInput: string | EluentCollectionActionInput, values?: EluentCollectionActionValue): this {
+        return this.#apply('add', keyOrInput, values);
+    }
+    set(input: EluentCollectionActionInput): this;
+    set(key: string, values: EluentCollectionActionValue): this;
+    set(keyOrInput: string | EluentCollectionActionInput, values?: EluentCollectionActionValue): this {
+        return this.#apply('set', keyOrInput, values);
+    }
+
+    replace(input: EluentCollectionActionInput): this;
+    replace(key: string, values: EluentCollectionActionValue): this;
+    replace(keyOrInput: string | EluentCollectionActionInput, values?: EluentCollectionActionValue): this {
+        return this.#apply('replace', keyOrInput, values);
+    }
+
+    #foreach(key: string, skip: number, limit: number | undefined, fn: (value: string, index: number) => boolean | void): void {
         key = this.normalizeKey(key);
 
-        count ??= Infinity;
+        limit ??= Infinity;
 
-        if (count < 1) return key;
+        if (limit < 1) return;
 
         let found = 0;
 
         for (let index = 0; index < this.#entries.length; index++) {
             const entry = this.#entries[index];
-            if (entry[0] !== key || found++ < offset)
+            if (entry[0] !== key || found++ < skip)
                 continue;
-            else if (fn(entry[1], index, key) === false || --count <= 0)
+            else if (fn(entry[1], index) === false || --limit <= 0)
                 break;
         }
-
-        return key;
     }
 
-    #add(key: string, values: EluentCollectionValue, entries: EluentCollectionEntry[]) {
-        let resolvedKey: string | undefined;
-
-        if (values instanceof Array) {
-            for (const value of values) {
-                if (value !== undefined)
-                    entries.push(Object.freeze([resolvedKey ??= this.normalizeKey(key), this.normalizeValue(value)]));
-            }
-        }
-        else {
-            if (values !== undefined)
-                entries.push(Object.freeze([this.normalizeKey(key), this.normalizeValue(values)]));
-        }
-    }
-
-    add(input: EluentCollectionInput): this;
-    add(key: string, values: EluentCollectionValue): this;
-    add(keyOrInput: string | EluentCollectionInput, values?: EluentCollectionValue): this {
-        const entries = [...this.#entries];
-
-        if (typeof keyOrInput === 'string') {
-            this.#add(keyOrInput, values, entries);
-        }
-        else {
-            const input = Symbol.iterator in keyOrInput ? keyOrInput : Object.entries(keyOrInput);
-
-            for (const entry of input) {
-                if (entry[1] !== undefined)
-                    this.#add(entry[0], entry[1], entries);
-            }
-        }
-
-        const clone = this.clone();
-
-        clone.#entries = Object.freeze(entries);
-
-        return clone;
-    }
-
-    #modify(replace: boolean, key: string, values: EluentCollectionValue<EluentCollectionType | null>, offset: number = 0, count?: number): this {
-        values = Array.isArray(values) ? values : [values];
-
-        if (values.length === 0) return replace ? this.remove(key, undefined, offset, count) : this;
-
-        const entries: EluentCollectionEntry[] = [];
-
-        let last = 0;
-
-        let current = 0;
-
-        key = this.#foreach(key, offset, count, (_v, i, k) => {
-            const value = values[current];
-
-            if (value !== undefined || current >= values.length) {
-                entries.push(...this.#entries.slice(last, i));
-
-                last = i + 1;
-
-                if (value !== null && value !== undefined)
-                    entries.push(Object.freeze([k, this.normalizeValue(value!)]));
-            }
-
-            return ++current < values.length || replace;
-
-        });
-
-        if (last < this.#entries.length)
-            entries.push(...this.#entries.slice(last));
-
-        if (current < values.length)
-            entries.push(...values.slice(current).filter(v => v != null).map(v => Object.freeze([key, this.normalizeValue(v)] as const)));
-
-        const clone = this.clone();
-
-        clone.#entries = Object.freeze(entries);
-
-        return clone;
-    }
-
-    set(key: string, values: EluentCollectionValue<EluentCollectionType | null>, offset: number = 0): this {
-        return this.#modify(false, key, values, offset);
-    }
-
-    replace(key: string, values: EluentCollectionValue<EluentCollectionType | null>, offset: number = 0, count?: number): this {
-        return this.#modify(false, key, values, offset, count);
-    }
-
-    remove(key: string, value?: EluentCollectionType, offset: number = 0, count?: number): this {
+    remove(key: string, value?: EluentCollectionType, skip: number = 0, limit?: number): this {
         if (value !== undefined) value = this.normalizeValue(value);
 
         const entries: EluentCollectionEntry[] = [];
 
         let last = 0;
 
-        this.#foreach(key, offset, count, (v, i) => {
+        this.#foreach(key, skip, limit, (v, i) => {
             if (value === undefined || value === v) {
                 if (i > last)
                     entries.push(...this.#entries.slice(last, i));
@@ -163,12 +206,12 @@ export abstract class EluentCollection implements Iterable<EluentCollectionEntry
         return clone;
     }
 
-    has(key: string, value?: EluentCollectionType): boolean {
+    has(key: string, value?: EluentCollectionType, skip: number = 0, limit?: number): boolean {
         if (value !== undefined) value = this.normalizeValue(value);
 
         let found: boolean = false;
 
-        this.#foreach(key, 0, undefined, v => {
+        this.#foreach(key, skip, limit, v => {
             if (value === undefined || v === value) {
                 found = true;
                 return false;
@@ -181,29 +224,30 @@ export abstract class EluentCollection implements Iterable<EluentCollectionEntry
         return found;
     }
 
-    count(key: string): number {
+    count(key: string, skip: number = 0): number {
         let count: number = 0;
 
-        this.#foreach(key, 0, undefined, () => { count++; });
+        this.#foreach(key, skip, undefined, () => { count++; });
 
         return count;
     }
 
-    get(key: string, offset: number = 0): string | undefined {
+    get(key: string, skip: number = 0): string | undefined {
         let result: string | undefined;
 
-        this.#foreach(key, offset, 1, v => { result = v; });
+        this.#foreach(key, skip, 1, v => { result = v; });
 
         return result;
     }
 
-    getAll(key: string, offset: number = 0, count?: number): string[] {
+    getAll(key: string, skip: number = 0, limit?: number): string[] {
         const results: string[] = [];
 
-        this.#foreach(key, offset, count, v => { results.push(v); });
+        this.#foreach(key, skip, limit, v => { results.push(v); });
 
         return results;
     }
+
 
     keys() { return entryKeys(this.#entries); }
 
