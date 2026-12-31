@@ -1,4 +1,4 @@
-import { EluentCollectionInput } from './EluentCollection';
+import { EluentCollectionAction, EluentCollectionActionInput } from './EluentCollection';
 import { EluentQuery } from './EluentQuery';
 import { EluentTextType, parseText } from './EluentText';
 
@@ -266,25 +266,27 @@ export class EluentUrl {
         return this.slash === slash ? this : this.#clone(parts => parts.slash = slash);
     }
 
-    withQuery(from: URL | EluentUrl | EluentQuery | EluentCollectionInput, replace?: boolean): EluentUrl;
-    withQuery(from: string, input: EluentTextType, replace?: boolean): EluentUrl;
-    withQuery(from: URL | EluentUrl | EluentQuery | EluentCollectionInput | string, inputOrReplace?: boolean | EluentTextType, replaceArg?: boolean): EluentUrl {
-        const input = typeof inputOrReplace === 'string' ? inputOrReplace : undefined;
-        const replace = typeof inputOrReplace === 'string' ? replaceArg : inputOrReplace;
+    withQuery(from: URL | EluentUrl | EluentQuery | EluentCollectionActionInput,
+        action?: EluentCollectionAction): EluentUrl;
+    withQuery(from: string, input: EluentTextType,
+        action?: EluentCollectionAction): EluentUrl;
+    withQuery(from: URL | EluentUrl | EluentQuery | EluentCollectionActionInput | string,
+        inputOrAction?: EluentTextType | EluentCollectionAction,
+        actionArg?: EluentCollectionAction): EluentUrl {
+        const action = (typeof from === 'string' ? actionArg : inputOrAction as EluentCollectionAction) ?? 'add';
 
-        let query: EluentQuery = replace ? EluentQuery.empty : this.#state.query ?? EluentQuery.empty;
+        let query = this.#state.query ?? EluentQuery.empty;
 
         if (typeof from === 'string')
-            query = query.addQueryString(from, input!);
+            query = query.applyQueryString(from, inputOrAction as EluentTextType, action);
         else if (from instanceof URL)
-            query = query.add(from.searchParams);
+            query = query.apply(from.searchParams, action);
         else if (from instanceof EluentUrl)
-            query = from.#state.query ? query.add(from.#state.query) : query;
-        else if (from instanceof EluentQuery && replace)
+            query = query.apply(from.#state.query ?? EluentQuery.empty, action);
+        else if (from instanceof EluentQuery && action === 'reset')
             query = from;
         else
-            query = query.add(from);
-
+            query = query.apply(from, action);
 
         return this.#clone(state => state.query = query);
     }

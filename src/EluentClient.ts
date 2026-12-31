@@ -1,5 +1,5 @@
 import type { EluentRequestBody, EluentResponseBody } from "./EluentBody";
-import type { EluentCollectionInput, EluentCollectionValue } from "./EluentCollection";
+import type { EluentCollectionActionInput, EluentCollectionValue } from "./EluentCollection";
 import { EluentHeaders } from "./EluentHeaders";
 import { EluentQuery } from "./EluentQuery";
 import type { EluentTextType } from "./EluentText";
@@ -213,12 +213,12 @@ export class EluentClient<
     }
 
     params(from: (query: EluentQuery | undefined) => EluentQuery): EluentClient<On, Else, Catch, Method>;
-    params(from: EluentCollectionInput): EluentClient<On, Else, Catch, Method>;
-    params(from: EluentCollectionInput | ((query: EluentQuery | undefined) => EluentQuery)): EluentClient<On, Else, Catch, Method> {
+    params(from: EluentCollectionActionInput): EluentClient<On, Else, Catch, Method>;
+    params(from: EluentCollectionActionInput | ((query: EluentQuery | undefined) => EluentQuery)): EluentClient<On, Else, Catch, Method> {
         return this.#clone(state => state.url =
             typeof from === 'function'
-                ? state.url.withQuery(from(state.url.query), true)
-                : state.url.withQuery(from));
+                ? state.url.withQuery(from(state.url.query), 'reset')
+                : state.url.withQuery(from, 'replace'));
     };
 
     fetcher(value: EluentFetcher) {
@@ -239,12 +239,12 @@ export class EluentClient<
     };
 
     headers(from: (headers: EluentHeaders) => EluentHeaders): EluentClient<On, Else, Catch, Method>;
-    headers(from: EluentCollectionInput): EluentClient<On, Else, Catch, Method>;
-    headers(from: EluentCollectionInput | ((headers: EluentHeaders) => EluentHeaders)): EluentClient<On, Else, Catch, Method> {
+    headers(from: EluentCollectionActionInput): EluentClient<On, Else, Catch, Method>;
+    headers(from: EluentCollectionActionInput | ((headers: EluentHeaders) => EluentHeaders)): EluentClient<On, Else, Catch, Method> {
         return this.#clone(state => state.headers =
             typeof from === 'function'
                 ? from(state.headers)
-                : state.headers.add(from));
+                : state.headers.replace(from));
     };
 
     integrity(value: RequestInit['integrity']): EluentClient<On, Else, Catch, Method> {

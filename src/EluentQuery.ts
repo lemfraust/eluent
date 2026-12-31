@@ -1,4 +1,4 @@
-import { EluentCollection, EluentCollectionIterable, EluentCollectionType } from "./EluentCollection";
+import { EluentCollection, EluentCollectionAction, EluentCollectionIterable, EluentCollectionType } from "./EluentCollection";
 import { EluentTextType, parseText } from "./EluentText";
 
 const parseQueryText = (text: string, input: EluentTextType): string =>
@@ -25,9 +25,22 @@ const extractQuery = (query: string, input: EluentTextType): EluentCollectionIte
 export class EluentQuery extends EluentCollection {
     #params: URLSearchParams | undefined;
 
+    applyQueryString(query: string, input: EluentTextType, action: EluentCollectionAction) {
+        return this.apply(extractQuery(query, input), action);
+    }    
     addQueryString(query: string, input: EluentTextType) {
-        return this.add(extractQuery(query, input));
+        return this.apply(extractQuery(query, input), 'add');
     }
+    setQueryString(query: string, input: EluentTextType) {
+        return this.apply(extractQuery(query, input), 'set');
+    }
+    replaceQueryString(query: string, input: EluentTextType) {
+        return this.apply(extractQuery(query, input), 'replace');
+    }    
+    resetQueryString(query: string, input: EluentTextType) {
+        return this.apply(extractQuery(query, input), 'reset');
+    }
+    
 
     protected override normalizeKey(key: string): string {
         return parseText(key, 'plain');
