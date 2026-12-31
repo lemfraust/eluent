@@ -25,3 +25,16 @@
 - Replaced response parsers with resolvers that receive response context and support native body consumption.
 - Added support for independently defined handler objects.
 - Fixed request body support to include native `BodyInit` values.
+
+---
+
+## v0.3.0 - Unified Collection Composition and Refinements
+
+- Added `EluentClient` operations through `.method()` and `.execute()` for reusable HTTP operations, with consistent HTTP method support across execution and configuration.
+- Expanded `EluentQuery` and `EluentHeaders` operations through shared `EluentCollection` methods: `add()`, `set()`, `replace()`, `reset()`, and `apply()`, with consistent handling of individual values and arrays.
+- Changed `EluentClient` query and header configuration to replace existing values for supplied names.
+- Changed `EluentClient` query and header callbacks to replace their respective collections.
+- Updated `EluentClient` query callbacks to always receive an `EluentQuery` instance.
+- Extended `EluentUrl` path and segment composition with explicit control over appending and resetting.
+- Extended `EluentUrl` query composition to support all four collection actions.
+- Reorganized the README with progressive usage examples, improved navigation, and updated API documentation.

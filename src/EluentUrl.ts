@@ -1,4 +1,4 @@
-import { EluentCollectionInput } from './EluentCollection';
+import { EluentCollectionAction, EluentCollectionActionInput } from './EluentCollection';
 import { EluentQuery } from './EluentQuery';
 import { EluentTextType, parseText } from './EluentText';
 
@@ -31,6 +31,7 @@ export type EluentUrlPart = 'root' | 'path' | 'query';
 
 export type EluentUrlPartSelection = readonly EluentUrlPart[] | boolean;
 
+export type EluentPathAction = 'add' | 'reset';
 
 // Class
 const emptyState: EluentUrlState = Object.freeze({ kind: '', host: '', segments: Object.freeze([]), slash: false });
@@ -224,19 +225,25 @@ export class EluentUrl {
         }
     }
 
-    withPath(from: URL | EluentUrl): EluentUrl;
-    withPath(from: readonly string[], input: EluentTextType): EluentUrl;
-    withPath(from: URL | EluentUrl | readonly string[], input?: EluentTextType): EluentUrl {
-        return this.#withSegments(Array.isArray(from) ? extractSegments(from) : from, input);
+    withPath(from: URL | EluentUrl, action: EluentPathAction): EluentUrl;
+    withPath(from: readonly string[], input: EluentTextType, action: EluentPathAction): EluentUrl;
+    withPath(from: URL | EluentUrl | readonly string[], inputOrAction: EluentTextType | EluentPathAction, actionArg?: EluentPathAction): EluentUrl {
+        const input = Array.isArray(from) ? inputOrAction as EluentTextType : undefined;
+        const action = Array.isArray(from) ? actionArg! : inputOrAction as EluentPathAction;
+
+        return this.#withSegments(Array.isArray(from) ? extractSegments(from) : from, input, action);
     }
 
-    withSegments(from: URL | EluentUrl): EluentUrl;
-    withSegments(from: readonly string[], input: EluentTextType): EluentUrl;
-    withSegments(from: URL | EluentUrl | readonly string[], input?: EluentTextType): EluentUrl {
-        return this.#withSegments(from, input);
+    withSegments(from: URL | EluentUrl, action: EluentPathAction): EluentUrl;
+    withSegments(from: readonly string[], input: EluentTextType, action: EluentPathAction): EluentUrl;
+    withSegments(from: URL | EluentUrl | readonly string[], inputOrAction: EluentTextType | EluentPathAction, actionArg?: EluentPathAction): EluentUrl {
+        const input = Array.isArray(from) ? inputOrAction as EluentTextType : undefined;
+        const action = Array.isArray(from) ? actionArg! : inputOrAction as EluentPathAction;
+
+        return this.#withSegments(from, input, action);
     }
 
-    #withSegments(from: URL | EluentUrl | readonly string[], input?: EluentTextType): EluentUrl {
+    #withSegments(from: URL | EluentUrl | readonly string[], input: EluentTextType | undefined, action: EluentPathAction): EluentUrl {
         let segments: readonly string[];
 
         if (from instanceof URL)
@@ -246,11 +253,11 @@ export class EluentUrl {
         else
             segments = parseSegments(from, input!);
 
-        if (!segments.length)
+        if (action === 'add' && !segments.length)
             return this;
 
         return this.#clone(state => {
-            state.segments = Object.freeze([...state.segments, ...segments]);
+            state.segments = Object.freeze(action === 'reset' ? [...segments] : [...state.segments, ...segments]);
 
             state.slash = false;
         });
@@ -260,20 +267,27 @@ export class EluentUrl {
         return this.slash === slash ? this : this.#clone(parts => parts.slash = slash);
     }
 
-    withQuery(from: URL | EluentUrl | EluentQuery | EluentCollectionInput): EluentUrl;
-    withQuery(from: string, input: EluentTextType): EluentUrl;
-    withQuery(from: URL | EluentUrl | EluentQuery | EluentCollectionInput | string, input?: EluentTextType): EluentUrl {
-        let query: EluentQuery = this.#state.query ?? EluentQuery.empty;
+    withQuery(from: URL | EluentUrl | EluentQuery | EluentCollectionActionInput,
+        action?: EluentCollectionAction): EluentUrl;
+    withQuery(from: string, input: EluentTextType,
+        action?: EluentCollectionAction): EluentUrl;
+    withQuery(from: URL | EluentUrl | EluentQuery | EluentCollectionActionInput | string,
+        inputOrAction?: EluentTextType | EluentCollectionAction,
+        actionArg?: EluentCollectionAction): EluentUrl {
+        const action = (typeof from === 'string' ? actionArg : inputOrAction as EluentCollectionAction) ?? 'reset';
+
+        let query = this.#state.query ?? EluentQuery.empty;
 
         if (typeof from === 'string')
-            query = query.addQueryString(from, input!);
+            query = query.applyQueryString(from, inputOrAction as EluentTextType, action);
         else if (from instanceof URL)
-            query = query.add(from.searchParams);
+            query = query.apply(from.searchParams, action);
         else if (from instanceof EluentUrl)
-            query = from.#state.query ? query.add(from.#state.query) : query;
+            query = query.apply(from.#state.query ?? EluentQuery.empty, action);
+        else if (from instanceof EluentQuery && action === 'reset')
+            query = from;
         else
-            query = query.add(from);
-
+            query = query.apply(from, action);
 
         return this.#clone(state => state.query = query);
     }
