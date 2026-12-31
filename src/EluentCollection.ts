@@ -80,7 +80,7 @@ export abstract class EluentCollection implements Iterable<EluentCollectionEntry
         return normalized;
     };
 
-    #applyInput(action: EluentCollectionAction, input: EluentCollectionActionInput): this {
+    #applyInput(input: EluentCollectionActionInput, action: EluentCollectionAction): this {
         const keylistmap: EluentCollectionKeylistMap = Object.create(null);
 
         const normalized = this.#normalize(input, keylistmap);
@@ -129,34 +129,36 @@ export abstract class EluentCollection implements Iterable<EluentCollectionEntry
         return clone;
     }
 
-    #apply(action: EluentCollectionAction, keyOrInput: string | EluentCollectionActionInput, values?: EluentCollectionActionValue): this {
-        return typeof keyOrInput === 'string'
-            ? this.#applyInput(action, { [keyOrInput]: values })
-            : this.#applyInput(action, keyOrInput);
-
+    #apply(keyOrInput: string | EluentCollectionActionInput,
+        valuesOrAction: EluentCollectionActionValue | EluentCollectionAction,
+        actionArg?: EluentCollectionAction): this {
+        if (typeof actionArg === 'string')
+            return this.#applyInput({ [keyOrInput as string]: valuesOrAction as EluentCollectionActionValue }, actionArg!);
+        else
+            return this.#applyInput(keyOrInput as EluentCollectionActionInput, valuesOrAction as EluentCollectionAction);
     }
 
-    apply(action: EluentCollectionAction, input: EluentCollectionActionInput): this;
-    apply(action: EluentCollectionAction, key: string, values: EluentCollectionActionValue): this;
-    apply(action: EluentCollectionAction, keyOrInput: string | EluentCollectionActionInput, values?: EluentCollectionActionValue): this {
-        return this.#apply(action, keyOrInput, values);
+    apply(input: EluentCollectionActionInput, action: EluentCollectionAction): this;
+    apply(key: string, values: EluentCollectionActionValue, action: EluentCollectionAction): this;
+    apply(keyOrInput: string | EluentCollectionActionInput, valuesOrAction: EluentCollectionActionValue | EluentCollectionAction, actionArg?: EluentCollectionAction): this {
+        return this.#apply(keyOrInput, valuesOrAction, actionArg);
     }
 
     add(input: EluentCollectionActionInput): this;
     add(key: string, values: EluentCollectionActionValue): this;
     add(keyOrInput: string | EluentCollectionActionInput, values?: EluentCollectionActionValue): this {
-        return this.#apply('add', keyOrInput, values);
+        return this.#apply(keyOrInput, values, 'add');
     }
     set(input: EluentCollectionActionInput): this;
     set(key: string, values: EluentCollectionActionValue): this;
     set(keyOrInput: string | EluentCollectionActionInput, values?: EluentCollectionActionValue): this {
-        return this.#apply('set', keyOrInput, values);
+        return this.#apply(keyOrInput, values, 'set');
     }
 
     replace(input: EluentCollectionActionInput): this;
     replace(key: string, values: EluentCollectionActionValue): this;
     replace(keyOrInput: string | EluentCollectionActionInput, values?: EluentCollectionActionValue): this {
-        return this.#apply('replace', keyOrInput, values);
+        return this.#apply(keyOrInput, values, 'replace');
     }
 
     #foreach(key: string, skip: number, limit: number | undefined, fn: (value: string, index: number) => boolean | void): void {
