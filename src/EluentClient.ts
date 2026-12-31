@@ -461,7 +461,7 @@ export class EluentClient<
 
 
     // TODO: EluentBody - class which will handle the Body
-    async request(method: string, body?: EluentRequestBody, signal?: AbortSignal): Promise<EluentResult<[...On, Catch], Else>> {
+    async request(method: EluentMethod, body?: EluentRequestBody, signal?: AbortSignal): Promise<EluentResult<[...On, Catch], Else>> {
         let response: Response | undefined;
         let responseBody: EluentResponseBody | undefined;
 
