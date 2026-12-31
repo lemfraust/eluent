@@ -12,7 +12,7 @@ export type EluentCollectionRecord<T = EluentCollectionValue> = Record<string, T
 export type EluentCollectionInput<T = EluentCollectionValue> = EluentCollectionIterable<T> | EluentCollectionRecord<T>;
 
 
-export type EluentCollectionAction = 'add' | 'set' | 'replace';
+export type EluentCollectionAction = 'add' | 'set' | 'replace' | 'reset';
 
 export type EluentCollectionActionType = EluentCollectionType | null;
 
@@ -87,7 +87,10 @@ export abstract class EluentCollection implements Iterable<EluentCollectionEntry
 
         let entries: EluentCollectionEntry[];
 
-        if (action === 'add') {
+        if (action === 'reset') {
+            entries = []
+        }
+        else if (action === 'add') {
             entries = [...this.#entries];
         }
         else {
@@ -128,14 +131,14 @@ export abstract class EluentCollection implements Iterable<EluentCollectionEntry
 
         return clone;
     }
-
-    #apply(keyOrInput: string | EluentCollectionActionInput,
+    #apply(
+        keyOrInput: string | EluentCollectionActionInput,
         valuesOrAction: EluentCollectionActionValue | EluentCollectionAction,
-        actionArg?: EluentCollectionAction): this {
-        if (typeof actionArg === 'string')
-            return this.#applyInput({ [keyOrInput as string]: valuesOrAction as EluentCollectionActionValue }, actionArg!);
-        else
-            return this.#applyInput(keyOrInput as EluentCollectionActionInput, valuesOrAction as EluentCollectionAction);
+        actionArg?: EluentCollectionAction
+    ): this {
+        return typeof keyOrInput === 'string'
+            ? this.#applyInput({ [keyOrInput]: valuesOrAction }, actionArg!)
+            : this.#applyInput(keyOrInput, valuesOrAction as EluentCollectionAction);
     }
 
     apply(input: EluentCollectionActionInput, action: EluentCollectionAction): this;
@@ -154,11 +157,15 @@ export abstract class EluentCollection implements Iterable<EluentCollectionEntry
     set(keyOrInput: string | EluentCollectionActionInput, values?: EluentCollectionActionValue): this {
         return this.#apply(keyOrInput, values, 'set');
     }
-
     replace(input: EluentCollectionActionInput): this;
     replace(key: string, values: EluentCollectionActionValue): this;
     replace(keyOrInput: string | EluentCollectionActionInput, values?: EluentCollectionActionValue): this {
         return this.#apply(keyOrInput, values, 'replace');
+    }
+    reset(input: EluentCollectionActionInput): this;
+    reset(key: string, values: EluentCollectionActionValue): this;
+    reset(keyOrInput: string | EluentCollectionActionInput, values?: EluentCollectionActionValue): this {
+        return this.#apply(keyOrInput, values, 'reset');
     }
 
     #foreach(key: string, skip: number, limit: number | undefined, fn: (value: string, index: number) => boolean | void): void {
