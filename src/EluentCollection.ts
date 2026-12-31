@@ -1,4 +1,4 @@
-export type EluentCollectionType = string | boolean | number | undefined;
+export type EluentCollectionType = string | boolean | number;
 
 
 export type EluentCollectionValue<T = EluentCollectionType> = readonly T[] | T;
@@ -14,7 +14,8 @@ export type EluentCollectionInput<T = EluentCollectionValue> = EluentCollectionI
 
 export type EluentCollectionAction = 'add' | 'set' | 'replace' | 'reset';
 
-export type EluentCollectionActionType = EluentCollectionType | null;
+
+export type EluentCollectionActionType = EluentCollectionType | undefined | null;
 
 export type EluentCollectionActionValue = EluentCollectionValue<EluentCollectionActionType>;
 
@@ -26,6 +27,7 @@ type EluentCollectionActionNormalType = string | undefined | null;
 type EluentCollectionActionNormalEntry = EluentCollectionEntry<EluentCollectionActionNormalType>;
 
 type EluentCollectionActionNormalList = Array<EluentCollectionActionNormalEntry | undefined>;
+
 
 type EluentCollectionKeylist = { indexes: number[], current: number; };
 
@@ -88,7 +90,7 @@ export abstract class EluentCollection implements Iterable<EluentCollectionEntry
         let entries: EluentCollectionEntry[];
 
         if (action === 'reset') {
-            entries = []
+            entries = [];
         }
         else if (action === 'add') {
             entries = [...this.#entries];
@@ -99,7 +101,7 @@ export abstract class EluentCollection implements Iterable<EluentCollectionEntry
             for (const entry of this.#entries) {
                 const keylist = keylistmap[entry[0]];
 
-                if (keylist) {
+                if (keylist && keylist.indexes.length) {
                     if (keylist.current < keylist.indexes.length) {
                         const index = keylist.indexes[keylist.current++];
 
@@ -131,6 +133,7 @@ export abstract class EluentCollection implements Iterable<EluentCollectionEntry
 
         return clone;
     }
+
     #apply(
         keyOrInput: string | EluentCollectionActionInput,
         valuesOrAction: EluentCollectionActionValue | EluentCollectionAction,

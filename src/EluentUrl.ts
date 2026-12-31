@@ -31,6 +31,7 @@ export type EluentUrlPart = 'root' | 'path' | 'query';
 
 export type EluentUrlPartSelection = readonly EluentUrlPart[] | boolean;
 
+export type EluentPathAction = 'add' | 'reset';
 
 // Class
 const emptyState: EluentUrlState = Object.freeze({ kind: '', host: '', segments: Object.freeze([]), slash: false });
@@ -224,25 +225,25 @@ export class EluentUrl {
         }
     }
 
-    withPath(from: URL | EluentUrl, replace?: boolean): EluentUrl;
-    withPath(from: readonly string[], input: EluentTextType, replace?: boolean): EluentUrl;
-    withPath(from: URL | EluentUrl | readonly string[], inputOrReplace?: EluentTextType | boolean, replaceArg?: boolean): EluentUrl {
-        const input = typeof inputOrReplace === 'string' ? inputOrReplace : undefined;
-        const replace = typeof inputOrReplace === 'string' ? replaceArg : inputOrReplace;
+    withPath(from: URL | EluentUrl, action: EluentPathAction): EluentUrl;
+    withPath(from: readonly string[], input: EluentTextType, action: EluentPathAction): EluentUrl;
+    withPath(from: URL | EluentUrl | readonly string[], inputOrAction: EluentTextType | EluentPathAction, actionArg?: EluentPathAction): EluentUrl {
+        const input = Array.isArray(from) ? inputOrAction as EluentTextType : undefined;
+        const action = Array.isArray(from) ? actionArg! : inputOrAction as EluentPathAction;
 
-        return this.#withSegments(Array.isArray(from) ? extractSegments(from) : from, input, replace);
+        return this.#withSegments(Array.isArray(from) ? extractSegments(from) : from, input, action);
     }
 
-    withSegments(from: URL | EluentUrl, replace?: boolean): EluentUrl;
-    withSegments(from: readonly string[], input: EluentTextType, replace?: boolean): EluentUrl;
-    withSegments(from: URL | EluentUrl | readonly string[], inputOrReplace?: EluentTextType | boolean, replaceArg?: boolean): EluentUrl {
-        const input = typeof inputOrReplace === 'string' ? inputOrReplace : undefined;
-        const replace = typeof inputOrReplace === 'string' ? replaceArg : inputOrReplace;
+    withSegments(from: URL | EluentUrl, action: EluentPathAction): EluentUrl;
+    withSegments(from: readonly string[], input: EluentTextType, action: EluentPathAction): EluentUrl;
+    withSegments(from: URL | EluentUrl | readonly string[], inputOrAction: EluentTextType | EluentPathAction, actionArg?: EluentPathAction): EluentUrl {
+        const input = Array.isArray(from) ? inputOrAction as EluentTextType : undefined;
+        const action = Array.isArray(from) ? actionArg! : inputOrAction as EluentPathAction;
 
-        return this.#withSegments(from, input, replace);
+        return this.#withSegments(from, input, action);
     }
 
-    #withSegments(from: URL | EluentUrl | readonly string[], input?: EluentTextType, replace?: boolean): EluentUrl {
+    #withSegments(from: URL | EluentUrl | readonly string[], input: EluentTextType | undefined, action: EluentPathAction): EluentUrl {
         let segments: readonly string[];
 
         if (from instanceof URL)
@@ -252,11 +253,11 @@ export class EluentUrl {
         else
             segments = parseSegments(from, input!);
 
-        if (!replace && !segments.length)
+        if (action === 'add' && !segments.length)
             return this;
 
         return this.#clone(state => {
-            state.segments = Object.freeze(replace ? [...segments] : [...state.segments, ...segments]);
+            state.segments = Object.freeze(action === 'reset' ? [...segments] : [...state.segments, ...segments]);
 
             state.slash = false;
         });
@@ -273,7 +274,7 @@ export class EluentUrl {
     withQuery(from: URL | EluentUrl | EluentQuery | EluentCollectionActionInput | string,
         inputOrAction?: EluentTextType | EluentCollectionAction,
         actionArg?: EluentCollectionAction): EluentUrl {
-        const action = (typeof from === 'string' ? actionArg : inputOrAction as EluentCollectionAction) ?? 'add';
+        const action = (typeof from === 'string' ? actionArg : inputOrAction as EluentCollectionAction) ?? 'reset';
 
         let query = this.#state.query ?? EluentQuery.empty;
 

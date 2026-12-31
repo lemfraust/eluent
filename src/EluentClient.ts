@@ -1,5 +1,5 @@
 import type { EluentRequestBody, EluentResponseBody } from "./EluentBody";
-import type { EluentCollectionActionInput, EluentCollectionValue } from "./EluentCollection";
+import type { EluentCollectionActionInput, EluentCollectionActionValue } from "./EluentCollection";
 import { EluentHeaders } from "./EluentHeaders";
 import { EluentQuery } from "./EluentQuery";
 import type { EluentTextType } from "./EluentText";
@@ -197,31 +197,31 @@ export class EluentClient<
     }
 
     segments(values: string | readonly string[], input: EluentTextType = 'plain'): EluentClient<On, Else, Catch, Method> {
-        return this.#clone(state => state.url = state.url.withSegments(Array.isArray(values) ? values : [values], input));
+        return this.#clone(state => state.url = state.url.withSegments(Array.isArray(values) ? values : [values], input, 'add'));
     }
 
     path(values: string | readonly string[], input: EluentTextType = 'plain'): EluentClient<On, Else, Catch, Method> {
-        return this.#clone(state => state.url = state.url.withPath(Array.isArray(values) ? values : [values], input));
+        return this.#clone(state => state.url = state.url.withPath(Array.isArray(values) ? values : [values], input, 'add'));
     };
 
-    slash(value: boolean = true) {
+    slash(value: boolean = true): EluentClient<On, Else, Catch, Method> {
         return this.#clone(state => state.url = state.url.withSlash(value));
     }
 
-    param(key: string, value: EluentCollectionValue) {
-        return this.#clone(state => state.url = state.url.withQuery({ [key]: value }));
+    param(key: string, value: EluentCollectionActionValue): EluentClient<On, Else, Catch, Method> {
+        return this.#clone(state => state.url = state.url.withQuery({ [key]: value }, 'replace'));
     }
 
-    params(from: (query: EluentQuery | undefined) => EluentQuery): EluentClient<On, Else, Catch, Method>;
+    params(from: (query: EluentQuery) => EluentQuery): EluentClient<On, Else, Catch, Method>;
     params(from: EluentCollectionActionInput): EluentClient<On, Else, Catch, Method>;
-    params(from: EluentCollectionActionInput | ((query: EluentQuery | undefined) => EluentQuery)): EluentClient<On, Else, Catch, Method> {
+    params(from: EluentCollectionActionInput | ((query: EluentQuery) => EluentQuery)): EluentClient<On, Else, Catch, Method> {
         return this.#clone(state => state.url =
             typeof from === 'function'
-                ? state.url.withQuery(from(state.url.query), 'reset')
+                ? state.url.withQuery(from(state.url.query ?? EluentQuery.empty), 'reset')
                 : state.url.withQuery(from, 'replace'));
     };
 
-    fetcher(value: EluentFetcher) {
+    fetcher(value: EluentFetcher): EluentClient<On, Else, Catch, Method> {
         return this.#clone(state => state.fetcher = value);
     }
 
@@ -234,8 +234,8 @@ export class EluentClient<
         return this.#clone(state => { state.credentials = value; });
     };
 
-    header(name: string, value: EluentCollectionValue): EluentClient<On, Else, Catch, Method> {
-        return this.#clone(state => state.headers = state.headers.add(name, value));
+    header(name: string, value: EluentCollectionActionValue): EluentClient<On, Else, Catch, Method> {
+        return this.#clone(state => state.headers = state.headers.replace(name, value));
     };
 
     headers(from: (headers: EluentHeaders) => EluentHeaders): EluentClient<On, Else, Catch, Method>;
