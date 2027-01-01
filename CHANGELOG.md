@@ -38,3 +38,11 @@
 - Extended `EluentUrl` path and segment composition with explicit control over appending and resetting.
 - Extended `EluentUrl` query composition to support all four collection actions.
 - Reorganized the README with progressive usage examples, improved navigation, and updated API documentation.
+
+---
+
+## v0.4.0 - URL Composition Refinements
+
+- Renamed `EluentTextType` to `EluentTextEncoding`.
+- Consolidated `EluentUrl.withPath()` from `withSegments()` and `withPath()`, introducing `EluentPathFormat` to distinguish path strings from individual segments.
+- Extended `EluentUrl` and `EluentClient` to preserve empty segments when composing from existing URLs or individual segments.
