@@ -177,7 +177,7 @@ not modify clients created in earlier examples.
   - [Status Matching and Handler Order](#status-matching-and-handler-order)
   - [Fallback Handlers](#fallback-handlers)
   - [Throwing Handlers](#throwing-handlers)
-  - [Exception Handling](#exception-handling)
+  - [Exception Handling](#exception-handling)    
   - [Result Type Inference](#result-type-inference)
   - [Handler Objects](#handler-objects)
 - [URL Instances (`EluentUrl`)](#url-instances-eluenturl)
@@ -817,10 +817,9 @@ const exportApi = searchApi.headers(headers =>
 );
 ```
 
-Headers are converted to native `Headers` when constructing a request.
-Native validation and combination rules apply at that point. See
-[Header Collections](#header-collections-eluentheaders) for normalization
-and native conversion.
+Headers are converted to native `Headers` during request execution.
+See [Header Collections](#header-collections-eluentheaders) for
+normalization, validation and native conversion.
 
 ---
 
@@ -1026,8 +1025,8 @@ const fetchUser = eluent
     .catch('failure', ({ error }) => error);
 ```
 
-The exception resolver receives the thrown value and any available
-response context.
+The exception resolver receives the thrown value, its origin, and any available response context. 
+The thrown value is preserved without modification.
 
 Response status, headers, and body may be undefined when an exception
 occurs before a response is available.
@@ -1040,16 +1039,39 @@ eluent.catch('failure', ({ error, status }) => ({
     status
 }));
 ```
-
-Exceptions can originate from request construction, the fetcher,
-response resolvers, or throwing handlers.
-
 Configuring another exception handler replaces the previous one.
 
 Without an exception handler, exceptions propagate to the caller.
 Exceptions thrown by the exception resolver itself also propagate.
 Configuration errors outside request execution and calling `execute()`
 without a bound method are not handled by `catch()`.
+
+#### Error Origins
+
+The `origin` property identifies the operation during which an exception occurred. It is represented by `EluentErrorOrigin`, a discriminated union containing a `type` and an associated `value`.
+
+| Type | Value |
+| --- | --- |
+| `body` | Original request body |
+| `fetch` | Prepared `RequestInit` |
+| `handler` | Selected response or throwing handler |
+| `fallback` | Configured fallback or throwing handler |
+
+Body preparation errors, including JSON serialization errors, have a `body` origin. Exceptions from the fetcher have a `fetch` origin.
+
+Exceptions from response and throwing resolvers have a `handler` or `fallback` origin, depending on how the handler was selected.
+
+```ts
+const client = eluent.catch('failure', ({ error, origin }) => {
+    if (origin.type === 'fetch') {
+        console.log(origin.value.method);
+    }
+
+    return { error, origin };
+});
+```
+
+Narrowing by `origin.type` determines the type of `origin.value`.
 
 ### Result Type Inference
 
@@ -1649,9 +1671,11 @@ with header-specific normalization and conversion to native
 
 ### Header Normalization
 
-Names are case-insensitive and normalized to lowercase. Leading
-and trailing HTTP whitespace (space, tab, carriage return and line
-feed) is removed from values.
+Header names are case-insensitive, normalized to lowercase, and must be valid HTTP tokens.
+
+Leading and trailing HTTP whitespace (space, tab, carriage return and line feed) is removed from header values. The resulting values must be representable as byte strings and cannot contain null characters, carriage returns or line feeds.
+
+Invalid names or values throw a `TypeError` during composition.
 
 ```ts
 import { EluentHeaders } from 'eluent';
