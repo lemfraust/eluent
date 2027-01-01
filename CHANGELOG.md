@@ -46,3 +46,11 @@
 - Renamed `EluentTextType` to `EluentTextEncoding`.
 - Consolidated `EluentUrl.withPath()` from `withSegments()` and `withPath()`, introducing `EluentPathFormat` to distinguish path strings from individual segments.
 - Extended `EluentUrl` and `EluentClient` to preserve empty segments when composing from existing URLs or individual segments.
+
+---
+
+## v0.5.0 — Error Origins
+
+- Added validation of header names and values during composition.
+- Introduced `EluentErrorOrigin` to identify the operation from which an exception originated.
+- Extended `EluentExceptionContext` with the `origin` property.
