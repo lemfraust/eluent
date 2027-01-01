@@ -2,7 +2,7 @@ import type { EluentRequestBody, EluentResponseBody } from "./EluentBody";
 import type { EluentCollectionActionInput, EluentCollectionActionValue } from "./EluentCollection";
 import { EluentHeaders } from "./EluentHeaders";
 import { EluentQuery } from "./EluentQuery";
-import type { EluentTextType } from "./EluentText";
+import type { EluentTextEncoding } from "./EluentText";
 import { EluentUrl, type EluentUrlPartSelection, } from "./EluentUrl";
 
 
@@ -179,8 +179,8 @@ export class EluentClient<
     // URL SETTERS
     to(url: (url: EluentUrl) => EluentUrl): EluentClient<On, Else, Catch, Method>;
     to(url: URL | EluentUrl, parts?: EluentUrlPartSelection): EluentClient<On, Else, Catch, Method>;
-    to(url: string, parts?: EluentUrlPartSelection, input?: EluentTextType): EluentClient<On, Else, Catch, Method>;
-    to(url: string | URL | EluentUrl | ((url: EluentUrl) => EluentUrl), parts?: EluentUrlPartSelection, input?: EluentTextType): EluentClient<On, Else, Catch, Method> {
+    to(url: string, parts?: EluentUrlPartSelection, input?: EluentTextEncoding): EluentClient<On, Else, Catch, Method>;
+    to(url: string | URL | EluentUrl | ((url: EluentUrl) => EluentUrl), parts?: EluentUrlPartSelection, input?: EluentTextEncoding): EluentClient<On, Else, Catch, Method> {
         parts ??= true;
         input ??= 'encoded';
         return this.#clone(state => state.url = typeof url === 'function'
@@ -190,19 +190,19 @@ export class EluentClient<
                 : state.url.with(url, parts));
     }
 
-    root(url: string, input?: EluentTextType): EluentClient<On, Else, Catch, Method>;
+    root(url: string, input?: EluentTextEncoding): EluentClient<On, Else, Catch, Method>;
     root(url: URL | EluentUrl): EluentClient<On, Else, Catch, Method>;
-    root(url: string | URL | EluentUrl, input?: EluentTextType): EluentClient<On, Else, Catch, Method> {
+    root(url: string | URL | EluentUrl, input?: EluentTextEncoding): EluentClient<On, Else, Catch, Method> {
         return this.#clone(state => state.url = typeof url === 'string' ? state.url.withRoot(url, input ?? 'encoded') : state.url.withRoot(url));
     }
 
-    segments(values: string | readonly string[], input: EluentTextType = 'plain'): EluentClient<On, Else, Catch, Method> {
-        return this.#clone(state => state.url = state.url.withSegments(Array.isArray(values) ? values : [values], input, 'add'));
-    }
-
-    path(values: string | readonly string[], input: EluentTextType = 'plain'): EluentClient<On, Else, Catch, Method> {
-        return this.#clone(state => state.url = state.url.withPath(Array.isArray(values) ? values : [values], input, 'add'));
+    path(values: string | readonly string[], encoding: EluentTextEncoding = 'plain'): EluentClient<On, Else, Catch, Method> {
+        return this.#clone(state => state.url = state.url.withPath(Array.isArray(values) ? values : [values], encoding, 'path', 'add'));
     };
+
+    segments(values: string | readonly string[], encoding: EluentTextEncoding = 'plain'): EluentClient<On, Else, Catch, Method> {
+        return this.#clone(state => state.url = state.url.withPath(Array.isArray(values) ? values : [values], encoding, 'segments', 'add'));
+    }
 
     slash(value: boolean = true): EluentClient<On, Else, Catch, Method> {
         return this.#clone(state => state.url = state.url.withSlash(value));

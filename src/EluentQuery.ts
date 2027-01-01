@@ -1,10 +1,10 @@
 import { EluentCollection, EluentCollectionAction, EluentCollectionIterable, EluentCollectionType } from "./EluentCollection";
-import { EluentTextType, parseText } from "./EluentText";
+import { EluentTextEncoding, parseText } from "./EluentText";
 
-const parseQueryText = (text: string, input: EluentTextType): string =>
-    input === 'encoded' ? decodeURIComponent(text.replace(/\+/g, ' ')) : text;
+const parseQueryText = (text: string, encoding: EluentTextEncoding): string =>
+    encoding === 'encoded' ? decodeURIComponent(text.replace(/\+/g, ' ')) : text;
 
-const extractQuery = (query: string, input: EluentTextType): EluentCollectionIterable => {
+const extractQuery = (query: string, encoding: EluentTextEncoding): EluentCollectionIterable => {
     query = query.trim();
 
     if (query.startsWith('?'))
@@ -14,10 +14,10 @@ const extractQuery = (query: string, input: EluentTextType): EluentCollectionIte
         const index = entry.indexOf('=');
 
         return index === -1
-            ? [parseQueryText(entry, input), '']
+            ? [parseQueryText(entry, encoding), '']
             : [
-                parseQueryText(entry.slice(0, index), input),
-                parseQueryText(entry.slice(index + 1), input)
+                parseQueryText(entry.slice(0, index), encoding),
+                parseQueryText(entry.slice(index + 1), encoding)
             ];
     });
 };
@@ -25,20 +25,20 @@ const extractQuery = (query: string, input: EluentTextType): EluentCollectionIte
 export class EluentQuery extends EluentCollection {
     #params: URLSearchParams | undefined;
 
-    applyQueryString(query: string, input: EluentTextType, action: EluentCollectionAction) {
-        return this.apply(extractQuery(query, input), action);
+    applyQueryString(query: string, encoding: EluentTextEncoding, action: EluentCollectionAction) {
+        return this.apply(extractQuery(query, encoding), action);
     }    
-    addQueryString(query: string, input: EluentTextType) {
-        return this.apply(extractQuery(query, input), 'add');
+    addQueryString(query: string, encoding: EluentTextEncoding) {
+        return this.apply(extractQuery(query, encoding), 'add');
     }
-    setQueryString(query: string, input: EluentTextType) {
-        return this.apply(extractQuery(query, input), 'set');
+    setQueryString(query: string, encoding: EluentTextEncoding) {
+        return this.apply(extractQuery(query, encoding), 'set');
     }
-    replaceQueryString(query: string, input: EluentTextType) {
-        return this.apply(extractQuery(query, input), 'replace');
+    replaceQueryString(query: string, encoding: EluentTextEncoding) {
+        return this.apply(extractQuery(query, encoding), 'replace');
     }    
-    resetQueryString(query: string, input: EluentTextType) {
-        return this.apply(extractQuery(query, input), 'reset');
+    resetQueryString(query: string, encoding: EluentTextEncoding) {
+        return this.apply(extractQuery(query, encoding), 'reset');
     }
     
 

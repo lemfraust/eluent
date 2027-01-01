@@ -516,7 +516,22 @@ api.path('a/b').url.href;     // https://example.com/api/a/b
 api.segments('a/b').url.href; // https://example.com/api/a%2Fb
 ```
 
-Empty segments are omitted.
+Path strings omit empty segments. Individual segments preserve empty
+strings and whitespace.
+
+```ts
+api.path('a//b').url.href;           // https://example.com/api/a/b
+api.segments(['a', '', 'b']).url.href; // https://example.com/api/a//b
+api.segments(' ').url.href;          // https://example.com/api/%20
+```
+
+Empty segments are also preserved when importing an existing URL.
+
+```ts
+api.to('https://example.com/a//b').url.href;
+// https://example.com/a//b
+```
+
 Dot segments (`.` and `..`) are not supported.
 
 ### Trailing Slash
@@ -537,7 +552,7 @@ api.path('users').slash(false).url.href;
 // https://example.com/api/users
 ```
 
-Appending nonempty segments clears an existing trailing slash.
+Appending one or more segments clears an existing trailing slash.
 
 ```ts
 api.path('users').slash().path('123').url.href;
@@ -604,14 +619,14 @@ api.segments('a%2Fb', 'plain').url.path;   // /api/a%252Fb
 api.segments('a/b', 'plain').url.path;     // /api/a%2Fb
 ```
 
-The default text type depends on the method.
+The default text encoding (`EluentTextEncoding`) depends on the method.
 
-| Method | Default text type |
+| Method | Default encoding |
 | --- | --- |
-| `.to(url, parts?, input?)` | `encoded` |
-| `.root(url, input?)` | `encoded` |
-| `.path(value, input?)` | `plain` |
-| `.segments(value, input?)` | `plain` |
+| `.to(url, parts?, encoding?)` | `encoded` |
+| `.root(url, encoding?)` | `encoded` |
+| `.path(value, encoding?)` | `plain` |
+| `.segments(value, encoding?)` | `plain` |
 
 Malformed percent-encoded sequences and ill-formed Unicode strings
 are rejected.
@@ -1142,7 +1157,7 @@ import { EluentUrl } from 'eluent';
 
 const url = EluentUrl.empty
     .with('https://example.com/api', true, 'encoded')
-    .withPath(['users'], 'plain', 'add')
+    .withPath(['users'], 'plain', 'path', 'add')
     .withQuery({ page: 1 });
 
 url.href; // https://example.com/api/users?page=1
@@ -1156,7 +1171,7 @@ when deriving a client with more precise URL changes.
 const client = eluent.to(url);
 
 const revised = client.to(current =>
-    current.withPath(['notes'], 'plain', 'reset')
+    current.withPath(['notes'], 'plain', 'path', 'reset')
 );
 
 revised.url.href; // https://example.com/notes?page=1
@@ -1192,13 +1207,12 @@ url.href;        // https://example.com/api/users?page=1
 
 | Method | Description |
 | --- | --- |
-| `.with(url, parts, input?)` | Replaces selected components |
+| `.with(url, parts, encoding?)` | Replaces selected components |
 | `.without(parts)` | Removes selected components |
-| `.withRoot(url, input?)` | Replaces the root |
-| `.withPath(segments, input, action)` or `.withPath(url, action)` | Composes slash-delimited path components |
-| `.withSegments(segments, input, action)` or `.withSegments(url, action)` | Composes individual path segments |
+| `.withRoot(url, encoding?)` | Replaces the root |
+| `.withPath(strings, encoding, format, action)` or `.withPath(url, action)` | Composes path segments |
 | `.withSlash(value)` | Controls the trailing slash |
-| `.withQuery(value, action?)` / `.withQuery(string, input, action?)` | Composes query entries |
+| `.withQuery(value, action?)` / `.withQuery(string, encoding, action?)` | Composes query entries |
 
 All URL operations leave the original instance unchanged.
 
@@ -1219,36 +1233,43 @@ configured fetcher and runtime.
 
 ### Path Composition
 
-The `withPath()` and `withSegments()` methods accept arrays of
-strings, native URLs, or `EluentUrl` instances.
+The `withPath()` method accepts arrays of strings, native URLs, or
+`EluentUrl` instances. The `add` action appends segments and `reset`
+replaces the existing segments.
 
-Both require an action: `add` appends segments and `reset` replaces
-the existing segments.
+String arrays require an explicit encoding and format
+(`EluentPathFormat`). The `path` format splits strings at slash
+delimiters and omits empty segments. The `segments` format treats each
+string as an individual segment, preserving empty strings.
 
 ```ts
-url.withPath(['123'], 'plain', 'add').href;
+url.withPath(['123'], 'plain', 'path', 'add').href;
 // https://example.com/api/users/123?page=1
 
-url.withPath(['notes'], 'plain', 'reset').href;
+url.withPath(['notes'], 'plain', 'path', 'reset').href;
 // https://example.com/notes?page=1
 
-url.withSegments(['a/b'], 'plain', 'reset').href;
+url.withPath(['a/b'], 'plain', 'segments', 'reset').href;
 // https://example.com/a%2Fb?page=1
+
+url.withPath(['a', '', 'b'], 'plain', 'segments', 'reset').href;
+// https://example.com/a//b?page=1
 ```
 
-String arrays require an explicit text type. When supplying a URL
-instance, the action is supplied directly.
+When supplying a URL instance, only the action is required. Existing
+segments are preserved, including empty segments.
 
 ```ts
-const target = new URL('https://other.org/notes');
+const target = new URL('https://other.org/notes//123');
 
 url.withPath(target, 'reset').href;
-// https://example.com/notes?page=1
+// https://example.com/notes//123?page=1
 ```
 
-Appending nonempty segments or replacing segments clears the trailing
-slash. Use `with()` with the path component selected to replace the
-complete path, including its trailing slash.
+Appending one or more segments or replacing segments clears the trailing
+slash. Appending no segments leaves the URL unchanged. Use `with()` with
+the path component selected to replace the complete path, including its
+trailing slash.
 
 ### Query Composition
 
@@ -1267,7 +1288,7 @@ url.withQuery({ limit: 10 }).href;
 // https://example.com/api/users?limit=10
 ```
 
-Raw query strings require an explicit text type.
+Raw query strings require an explicit text encoding.
 
 ```ts
 url.withQuery('search=hello+world', 'encoded', 'reset').href;
@@ -1546,14 +1567,14 @@ actions.
 
 | Method | Action |
 | --- | --- |
-| `.addQueryString(query, input)` | Add |
-| `.setQueryString(query, input)` | Set |
-| `.replaceQueryString(query, input)` | Replace |
-| `.resetQueryString(query, input)` | Reset |
-| `.applyQueryString(query, input, action)` | Explicit action |
+| `.addQueryString(query, encoding)` | Add |
+| `.setQueryString(query, encoding)` | Set |
+| `.replaceQueryString(query, encoding)` | Replace |
+| `.resetQueryString(query, encoding)` | Reset |
+| `.applyQueryString(query, encoding, action)` | Explicit action |
 
-An explicit text type is required. Encoded input decodes percent
-escapes and interprets plus signs as spaces. Plain input preserves
+An explicit text encoding is required. Encoded text decodes percent
+escapes and interprets plus signs as spaces. Plain text preserves
 both literally.
 
 ```ts

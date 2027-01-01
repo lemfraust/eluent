@@ -1,6 +1,6 @@
 import { EluentCollectionAction, EluentCollectionActionInput } from './EluentCollection';
 import { EluentQuery } from './EluentQuery';
-import { EluentTextType, parseText } from './EluentText';
+import { EluentTextEncoding, parseText } from './EluentText';
 
 // Kinds
 const EluentUrlKinds = ['', '.', 'http', 'https'] as const;
@@ -32,6 +32,8 @@ export type EluentUrlPart = 'root' | 'path' | 'query';
 export type EluentUrlPartSelection = readonly EluentUrlPart[] | boolean;
 
 export type EluentPathAction = 'add' | 'reset';
+
+export type EluentPathFormat = 'path' | 'segments';
 
 // Class
 const emptyState: EluentUrlState = Object.freeze({ kind: '', host: '', segments: Object.freeze([]), slash: false });
@@ -102,9 +104,9 @@ export class EluentUrl {
 
 
     with(url: URL | EluentUrl, parts: EluentUrlPartSelection): EluentUrl;
-    with(url: string, parts: EluentUrlPartSelection, input: EluentTextType): EluentUrl;
-    with(url: string | URL | EluentUrl, parts: EluentUrlPartSelection, input?: EluentTextType): EluentUrl {
-        return this.#with(url, parts, input);
+    with(url: string, parts: EluentUrlPartSelection, encoding: EluentTextEncoding): EluentUrl;
+    with(url: string | URL | EluentUrl, parts: EluentUrlPartSelection, encoding?: EluentTextEncoding): EluentUrl {
+        return this.#with(url, parts, encoding);
     }
 
     without(parts: EluentUrlPartSelection): EluentUrl {
@@ -112,12 +114,12 @@ export class EluentUrl {
     }
 
     withRoot(from: URL | EluentUrl): EluentUrl;
-    withRoot(from: string, input: EluentTextType): EluentUrl;
-    withRoot(from: string | URL | EluentUrl, input?: EluentTextType): EluentUrl {
-        return this.#with(from, ['root'], input);
+    withRoot(from: string, encoding: EluentTextEncoding): EluentUrl;
+    withRoot(from: string | URL | EluentUrl, encoding?: EluentTextEncoding): EluentUrl {
+        return this.#with(from, ['root'], encoding);
     }
 
-    #with(url: string | URL | EluentUrl, parts: EluentUrlPartSelection, input?: EluentTextType): EluentUrl {
+    #with(url: string | URL | EluentUrl, parts: EluentUrlPartSelection, encoding?: EluentTextEncoding): EluentUrl {
         if (url === this || parts === false || (parts !== true && !parts.length))
             return this;
 
@@ -171,7 +173,7 @@ export class EluentUrl {
                 kind = ensureUrlKind(url);
                 host = url.hostname;
                 port = url.port ? Number(url.port) : undefined;
-                segments = parseSegments(extractSegments(url.pathname), 'encoded');
+                segments = parsePath(url.pathname, 'encoded');
                 slash = url.pathname.endsWith('/');
                 query = url.search || url.href.endsWith('?')
                     ? EluentQuery.empty.add(url.searchParams)
@@ -199,11 +201,11 @@ export class EluentUrl {
                 }
 
                 const path = result.path ?? '';
-                segments = parseSegments(extractSegments(path), input!);
+                segments = parsePath(path, encoding!);
                 slash = path.endsWith('/');
 
                 query = result.query !== undefined
-                    ? EluentQuery.empty.addQueryString(result.query, input!)
+                    ? EluentQuery.empty.addQueryString(result.query, encoding!)
                     : undefined;
             }
 
@@ -226,32 +228,28 @@ export class EluentUrl {
     }
 
     withPath(from: URL | EluentUrl, action: EluentPathAction): EluentUrl;
-    withPath(from: readonly string[], input: EluentTextType, action: EluentPathAction): EluentUrl;
-    withPath(from: URL | EluentUrl | readonly string[], inputOrAction: EluentTextType | EluentPathAction, actionArg?: EluentPathAction): EluentUrl {
-        const input = Array.isArray(from) ? inputOrAction as EluentTextType : undefined;
-        const action = Array.isArray(from) ? actionArg! : inputOrAction as EluentPathAction;
+    withPath(from: readonly string[], encoding: EluentTextEncoding, format: EluentPathFormat, action: EluentPathAction): EluentUrl;
+    withPath(
+        from: URL | EluentUrl | readonly string[],
+        encodingOrAction: EluentTextEncoding | EluentPathAction,
+        formatArg?: EluentPathFormat,
+        actionArg?: EluentPathAction
+    ): EluentUrl {
+        const action = Array.isArray(from) ? actionArg! : encodingOrAction as EluentPathAction;
 
-        return this.#withSegments(Array.isArray(from) ? extractSegments(from) : from, input, action);
-    }
-
-    withSegments(from: URL | EluentUrl, action: EluentPathAction): EluentUrl;
-    withSegments(from: readonly string[], input: EluentTextType, action: EluentPathAction): EluentUrl;
-    withSegments(from: URL | EluentUrl | readonly string[], inputOrAction: EluentTextType | EluentPathAction, actionArg?: EluentPathAction): EluentUrl {
-        const input = Array.isArray(from) ? inputOrAction as EluentTextType : undefined;
-        const action = Array.isArray(from) ? actionArg! : inputOrAction as EluentPathAction;
-
-        return this.#withSegments(from, input, action);
-    }
-
-    #withSegments(from: URL | EluentUrl | readonly string[], input: EluentTextType | undefined, action: EluentPathAction): EluentUrl {
         let segments: readonly string[];
 
-        if (from instanceof URL)
-            segments = parseSegments(extractSegments(from.pathname), 'encoded');
-        else if (from instanceof EluentUrl)
+        if (from instanceof URL) {
+            segments = parsePath(from.pathname, 'encoded');
+        }
+        else if (from instanceof EluentUrl) {
             segments = from.#state.segments;
-        else
-            segments = parseSegments(from, input!);
+        }
+        else {
+            const preserve = formatArg === 'segments';
+
+            segments = parseSegments(preserve ? from : extractSegments(from, false), encodingOrAction as EluentTextEncoding, preserve);
+        }
 
         if (action === 'add' && !segments.length)
             return this;
@@ -269,17 +267,17 @@ export class EluentUrl {
 
     withQuery(from: URL | EluentUrl | EluentQuery | EluentCollectionActionInput,
         action?: EluentCollectionAction): EluentUrl;
-    withQuery(from: string, input: EluentTextType,
+    withQuery(from: string, encoding: EluentTextEncoding,
         action?: EluentCollectionAction): EluentUrl;
     withQuery(from: URL | EluentUrl | EluentQuery | EluentCollectionActionInput | string,
-        inputOrAction?: EluentTextType | EluentCollectionAction,
+        inputOrAction?: EluentTextEncoding | EluentCollectionAction,
         actionArg?: EluentCollectionAction): EluentUrl {
         const action = (typeof from === 'string' ? actionArg : inputOrAction as EluentCollectionAction) ?? 'reset';
 
         let query = this.#state.query ?? EluentQuery.empty;
 
         if (typeof from === 'string')
-            query = query.applyQueryString(from, inputOrAction as EluentTextType, action);
+            query = query.applyQueryString(from, inputOrAction as EluentTextEncoding, action);
         else if (from instanceof URL)
             query = query.apply(from.searchParams, action);
         else if (from instanceof EluentUrl)
@@ -316,12 +314,19 @@ const ensureUrlKind = (url: URL): EluentUrlKind => {
     return kind as EluentUrlKind;
 };
 
-const extractSegments = (path: string | readonly string[]) =>
-    (typeof path === 'string' ? path.split('/') : path.flatMap(segment => segment.split('/')));
+const parsePath = (path: string, encoding: EluentTextEncoding): readonly string[] =>
+    path === '' || path === '/'
+        ? emptyState.segments
+        : parseSegments(extractSegments(path, true), encoding, true);
 
-const parseSegments = (segments: readonly string[], input: EluentTextType): readonly string[] => {
+const cleanSegment = (segment: string, preserve: boolean): string => segment.trim().replace(preserve ? /^\/|\/$/g : /^\/+|\/+$/g, '');
+
+const extractSegments = (path: string | readonly string[], preserve: boolean): readonly string[] =>
+    (typeof path === 'string' ? cleanSegment(path, preserve).split('/') : path.flatMap(segment => cleanSegment(segment, preserve).split('/')));
+
+const parseSegments = (segments: readonly string[], encoding: EluentTextEncoding, preserve: boolean): readonly string[] => {
     segments = segments.map(segment => {
-        segment = parseText(segment, input);
+        segment = parseText(segment, encoding);
 
         if (segment === '.' || segment === '..')
             throw new TypeError('Path navigation is not supported');
@@ -330,7 +335,9 @@ const parseSegments = (segments: readonly string[], input: EluentTextType): read
             throw new TypeError('Invalid segment control character');
 
         return segment;
-    }).filter(Boolean);
+    });
+
+    if (!preserve) segments = segments.filter(Boolean);
 
     return segments.length ? Object.freeze(segments) : emptyState.segments;
 };
