@@ -4,11 +4,21 @@ export class EluentHeaders extends EluentCollection {
     #headers: Headers | undefined;
 
     protected override normalizeKey(key: string): string {
+        // Header names have to conform to the HTTP token grammar
+        if (!/^[!#$%&'*+\-.^_`|~0-9a-zA-Z]+$/.test(key))
+            throw new TypeError('Invalid header name');
+
         return key.toLowerCase();
     }
 
     protected override normalizeValue(value: NonNullable<EluentCollectionType>): string {
-        return value.toString().replace(/^[\t\r\n ]+|[\t\r\n ]+$/g, "");
+        const normalized = value.toString().replace(/^[\t\r\n ]+|[\t\r\n ]+$/g, '');
+
+        // Header values must be ByteStrings without NUL, CR or LF characters.
+        if (/[\x00\r\n\u0100-\uFFFF]/.test(normalized))
+            throw new TypeError('Invalid header value');
+
+        return normalized;
     }
 
     protected override clone(): this {
