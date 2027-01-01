@@ -1,7 +1,7 @@
-export type EluentTextType = 'encoded' | 'plain';
+export type EluentTextEncoding = 'plain' | 'encoded';
 
-export const parseText = (text: string, input: EluentTextType): string => {
-    if (input === 'encoded')
+export const parseText = (text: string, encoding: EluentTextEncoding): string => {
+    if (encoding === 'encoded')
         text = decodeURIComponent(text);
 
     if (!text.isWellFormed())
