@@ -17,7 +17,7 @@ export type EluentStatus = number | EluentStatusPattern | (string & {});
 
 export type EluentResolver<Context, Result> = (context: Context) => Result;
 
-export type EluentFetcher = (input: string, init?: RequestInit) => Promise<Response>;
+export type EluentFetcher = (url: string, init: RequestInit) => Promise<Response>;
 
 export type EluentHandler<Name extends string | null = string, On = any, Context = any, Result = unknown> = {
     name: Name;
@@ -43,6 +43,12 @@ export type EluentHandlerResult<Handler extends EluentHandler | null> =
         data: undefined;
     };
 
+export type EluentErrorOrigin =
+    | { type: 'body'; value: EluentRequestBody | undefined; }
+    | { type: 'fetch'; value: RequestInit; }
+    | { type: 'handler'; value: EluentResponseHandler | EluentThrowHandler; }
+    | { type: 'fallback'; value: EluentFallbackHandler | EluentThrowHandler | null; };
+
 export type EluentResult<Handlers extends readonly EluentHandler[], Fallback extends EluentHandler | null> =
     | EluentHandlerResult<Handlers[number]>
     | EluentHandlerResult<Fallback>;
@@ -58,8 +64,11 @@ export type EluentExceptionContext = {
     status: number | undefined;
     headers: Headers | undefined;
     body: EluentResponseBody | undefined;
+    origin: EluentErrorOrigin;
     error: unknown;
 };
+
+
 
 export type EluentResponseResolver<Result> = EluentResolver<EluentResponseContext, Result>;
 
@@ -118,6 +127,8 @@ const optimizeHandler = (handler: EluentResponseHandler<string> | EluentThrowHan
 };
 
 export type EluentMethod = 'GET' | 'HEAD' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+
+
 
 export type EluentExecuteArgs<Method extends EluentMethod> =
     [Method] extends [never]
@@ -408,17 +419,14 @@ export class EluentClient<
         });
     }
 
-    #makeRequestInit(method: string, body?: EluentRequestBody, signal?: AbortSignal): RequestInit {
-        type EluentRequestInit = RequestInit & { duplex?: 'half'; };
 
-        let {
-            cache, credentials, integrity,
-            keepalive, mode, priority, redirect,
-            referrer, referrerPolicy,
-        } = this.#state;
+    method<Method extends EluentMethod>(method: Method): EluentClient<On, Else, Catch, Method> {
+        return this.#clone(state => state.method = method);
+    }
 
-        let headers = this.#state.headers.toHeaders();
 
+
+    #makeBody(body: EluentRequestBody | undefined, headers: Headers): BodyInit | undefined {
         let bodyInit: BodyInit | undefined;
 
         if (body !== undefined) {
@@ -439,34 +447,51 @@ export class EluentClient<
 
                 bodyInit = JSON.stringify(body);
             }
+
+            return bodyInit;
         }
 
-        const requestInit: EluentRequestInit = {
-            method,
-            body: bodyInit,
+        return;
+    }
+
+    #makeRequestInit(method: string, headers: Headers, body?: BodyInit, signal?: AbortSignal): RequestInit {
+        type EluentRequestInit = RequestInit & { duplex?: 'half'; };
+
+        let {
+            cache, credentials, integrity,
+            keepalive, mode, priority, redirect,
+            referrer, referrerPolicy,
+        } = this.#state;
+
+        const duplex = body instanceof ReadableStream ? 'half' : undefined;
+
+        const requestInit: EluentRequestInit = Object.freeze({
+            method, body, duplex,
             cache, credentials, headers, integrity,
             keepalive, mode, priority,
-            redirect, referrer, referrerPolicy, signal,
-        };
-
-        if (bodyInit instanceof ReadableStream)
-            requestInit.duplex = 'half';
+            redirect, referrer, referrerPolicy, signal
+        });
 
         return requestInit;
     };
-
-    method<Method extends EluentMethod>(method: Method): EluentClient<On, Else, Catch, Method> {
-        return this.#clone(state => state.method = method);
-    }
-
 
     // TODO: EluentBody - class which will handle the Body
     async request(method: EluentMethod, body?: EluentRequestBody, signal?: AbortSignal): Promise<EluentResult<[...On, Catch], Else>> {
         let response: Response | undefined;
         let responseBody: EluentResponseBody | undefined;
 
+        let origin!: EluentErrorOrigin;
+
         try {
-            const requestInit: RequestInit = this.#makeRequestInit(method, body, signal);
+            const headers = this.#state.headers.toHeaders();
+
+            origin = { type: 'body', value: body };
+
+            const bodyInit = this.#makeBody(body, headers);
+
+            const requestInit: RequestInit = this.#makeRequestInit(method, headers, bodyInit, signal);            
+
+            origin = { type: 'fetch', value: requestInit };
 
             response = await (this.#state.fetcher ?? fetch)(this.url.href, requestInit);
 
@@ -480,17 +505,21 @@ export class EluentClient<
 
                 const handler = optimized.handler;
 
+                origin = { type: 'handler', value: handler };
+
                 return {
                     name: handler.name,
                     handler,
                     status: response.status,
                     headers: response.headers,
                     body: responseBody,
-                    data: await handler.resolver(context),
+                    data: await handler.resolver(context)
                 } as EluentResult<[...On, Catch], Else>;
             }
 
             const fallback = this.#state.fallback ?? null;
+
+            origin = { type: 'fallback', value: fallback };
 
             return {
                 name: fallback?.name ?? null,
@@ -506,7 +535,7 @@ export class EluentClient<
 
             if (!catcher) throw error;
 
-            const context = { body: responseBody, headers: response?.headers, status: response?.status, error };
+            const context = { body: responseBody, headers: response?.headers, status: response?.status, error, origin };
 
             return {
                 name: catcher.name,
